@@ -150,6 +150,39 @@ For each axis the most specific matching rule wins over a broader one, an `items
 
 With the map tools, `lookup-node` takes an FQCN or a unique short class name and answers with the item's inventory card when it has no note, and `search-map` lists matching inventory classes beside the notes it finds.
 
+## Knowledge as Code
+
+Notes say what a class is. Everything else a team knows — what the system must do, why it was built this way, what bit someone last month, what a word means in this business — lives in **knowledge entries**: markdown files under `knowledge/` at the app root (`knowledge_path`, `ETRUSCAN_KNOWLEDGE`), committed and reviewed like code, and bound to the inventory items they are about.
+
+```markdown
+---
+id: refund-cap
+type: spec            # spec, decision, finding, note, rule or term
+title: A refund never exceeds the original charge
+status: active
+provenance: human     # human, agent-proposed or human-approved
+about:
+  - refund-order                    # an alias, class:FQCN, an FQCN or a unique short name
+  - App\Domain\Billing\Ledger
+witness:              # written by Etruscan; do not edit
+  "App\Domain\Billing\Ledger": 4be1c09a7d21
+  "refund-order": 9f3e2a10c4b8
+---
+
+Refunds are capped at the captured amount, never the authorised one.
+
+## Acceptance
+- a refund above the captured amount is refused
+```
+
+`php artisan etruscan:new spec "A refund never exceeds the original charge" --about=refund-order` scaffolds one (`--agent` marks it agent-proposed). Only two lines are ever written by Etruscan: the `witness` block and, on approval, `provenance`.
+
+**Freshness.** The witness records each item's hash when a person last checked the words: the hash of its public surface (class header and public method signatures), or of its whole body with `strict: true`. `etruscan:generate` stamps missing witnesses and never moves an existing one. When the code changes, the entry reads as **drifted** until a person re-reads it and runs `php artisan etruscan:verify refund-cap`; that witness change shows in the diff, so the statement is reviewed like any other. An entry naming a class that no longer exists is **broken**. `etruscan:check` reports broken references and malformed entries as errors, drifted and unstamped entries as warnings.
+
+**Provenance.** An agent may draft knowledge, but only a person makes it trusted: an `agent-proposed` entry is served with a warning until `php artisan etruscan:approve <id>` promotes it to `human-approved`.
+
+**Through the map tools.** `lookup-node` takes a knowledge id and serves the entry with its freshness; node and inventory cards list the knowledge about the class (`id · type · title · provenance · freshness`), and `search-map` matches entry ids, titles and bodies. Every served entry ends with a trust line, for example `Trust: refund-cap · human · drifted — the code it describes changed since a person last checked it: verify in source.` Knowledge adds nothing to `map.md` and nothing to a reply that does not ask for it.
+
 ## Identity and axes
 
 `#[\EtruscanNode('alias')]` marks a class as a node — that part is fixed. The **alias is the permanent name** of a node: it keys the file, the wikilinks, and the human notes. Every other dimension is an **axis**, a lens you can reshape at any time. Swap the whole taxonomy and regenerate: the graph reorganizes around the same stable nodes without losing a note, a link, or a human's words.
@@ -274,6 +307,10 @@ php artisan etruscan:generate --group-by=layer,domain  # nested folders, one lev
 php artisan etruscan:generate --group-by=none          # force flat layout
 php artisan etruscan:generate --purge             # also delete orphans holding human words
 
+php artisan etruscan:new spec "Title" --about=alias  # scaffold a knowledge entry
+php artisan etruscan:verify refund-cap            # re-stamp after checking the words still hold
+php artisan etruscan:approve refund-cap           # promote an agent-proposed entry
+
 php artisan etruscan:export                       # write the index for CLAUDE.md
 php artisan etruscan:export --stdout              # print it instead of writing
 ```
@@ -285,6 +322,7 @@ php artisan etruscan:export --stdout              # print it instead of writing
 | `scanned_folders`  | `ETRUSCAN_SCANNED_FOLDERS` (comma-separated) | `null` (whichever of `app`, `src` exist) | Folders scanned, resolved against the app root unless already absolute; an explicit list is strict — a missing entry is reported and marks the scan incomplete |
 | `vault_path`       | `ETRUSCAN_VAULT`                             | `'.etruscan'`    | Output vault directory (hidden by default), resolved against the app root unless already absolute           |
 | `manifest_path`    | `ETRUSCAN_MANIFEST`                          | `'etruscan.php'` | The optional inventory manifest (rules, items, landmarks, kinds), resolved against the app root             |
+| `knowledge_path`   | `ETRUSCAN_KNOWLEDGE`                         | `'knowledge'`    | Folder of knowledge entries (specs, decisions, findings, notes, rules, terms), resolved against the app root |
 | `orientation_budget` | `ETRUSCAN_ORIENTATION_BUDGET`              | `1500`           | Token cap for `map.md`; over it, descriptions are clipped, then landmark lines capped per group. `0` turns the cap off |
 | `group_by`         | `ETRUSCAN_GROUP_BY`                          | `null` (flat)    | Axis key(s) for subfolder grouping; comma-separated list or array nests folders in order                    |
 | `generated_marker` | —                                            | `generated_by`   | Frontmatter key marking generated notes                                                                     |

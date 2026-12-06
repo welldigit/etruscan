@@ -13,6 +13,7 @@ use WellDigit\Etruscan\Enums\IdentityFrontmatterKey;
 use WellDigit\Etruscan\Enums\UsageEventType;
 use WellDigit\Etruscan\Enums\UsageOutcome;
 use WellDigit\Etruscan\Mcp\Services\ConsultationRecorder;
+use WellDigit\Etruscan\Mcp\Services\KnowledgeLens;
 use WellDigit\Etruscan\Mcp\Services\MapReader;
 use WellDigit\Etruscan\Mcp\Services\NodeLookup;
 use WellDigit\Etruscan\Payloads\ParsedNote;
@@ -40,13 +41,14 @@ final class LookupNode extends Tool
     /** Edges listed inline for an inventory item; the rest are paginated by trace-node. */
     private const int ITEM_EDGE_LIMIT = 20;
 
-    protected string $description = 'Returns one node of the codebase map in full (or, for a class with no note, its inventory card: kind, axes and references): every identity and taxonomy field from its frontmatter, the human-written description, the outbound and inbound dependency aliases, any human notes kept below the generated blocks, and the source file path. Use it once you have an alias — from search-map, map-overview, trace-node, or a wikilink in another note — then open the file at the source path for implementation detail. The description and the dependency lists are never truncated; only a very long human-notes section is clipped, and the reply says so and names the file holding the rest. An unknown alias is not an error: the reply lists the closest aliases on the map, so a near miss is worth retrying before falling back to a file search.';
+    protected string $description = 'Returns one node of the codebase map in full (or, for a class with no note, its inventory card: kind, axes and references; or, for a knowledge id, that spec, decision, finding, note, rule or term with its freshness and trust line): every identity and taxonomy field from its frontmatter, the human-written description, the outbound and inbound dependency aliases, any human notes kept below the generated blocks, and the source file path. Use it once you have an alias — from search-map, map-overview, trace-node, or a wikilink in another note — then open the file at the source path for implementation detail. The description and the dependency lists are never truncated; only a very long human-notes section is clipped, and the reply says so and names the file holding the rest. An unknown alias is not an error: the reply lists the closest aliases on the map, so a near miss is worth retrying before falling back to a file search.';
 
     public function __construct(
         private readonly MapReader $mapReader,
         private readonly NodeLookup $nodeLookup,
         private readonly ConsultationRecorder $consultationRecorder,
         private readonly InventoryIndex $inventoryIndex,
+        private readonly KnowledgeLens $knowledgeLens,
     ) {}
 
     /**
@@ -69,17 +71,25 @@ final class LookupNode extends Tool
         }
 
         $notesByAlias = ($this->mapReader)();
+        $this->knowledgeLens->reload();
 
-        if ($notesByAlias === [] && $this->inventoryIndex->read(EtruscanConfig::vaultPath()) === null) {
+        if ($notesByAlias === [] && $this->inventoryIndex->read(EtruscanConfig::vaultPath()) === null && ! $this->knowledgeLens->hasEntries()) {
             return Response::error(MapReader::EMPTY_MAP_MESSAGE);
         }
 
         $lookup = ($this->nodeLookup)($notesByAlias, $alias);
 
-        $item = $lookup['note'] === null ? $this->inventoryIndex->find(EtruscanConfig::vaultPath(), $alias) : null;
+        $entry = $lookup['note'] === null ? $this->knowledgeLens->entry($alias) : null;
+        $item = $lookup['note'] === null && $entry === null ? $this->inventoryIndex->find(EtruscanConfig::vaultPath(), $alias) : null;
 
-        if ($item !== null) {
-            $text = $this->renderItem($item)."\n\n".$this->mapReader->freshnessNotice();
+        $card = match (true) {
+            $entry !== null => $this->knowledgeLens->render($entry),
+            $item !== null => $this->renderItem($item),
+            default => null,
+        };
+
+        if ($card !== null) {
+            $text = $card."\n\n".$this->mapReader->freshnessNotice();
 
             ($this->consultationRecorder)(
                 vaultPath: EtruscanConfig::vaultPath(),
@@ -170,6 +180,8 @@ final class LookupNode extends Tool
             }
         }
 
+        $lines = [...$lines, ...$this->knowledgeSection([$item['id']])];
+
         $lines[] = '';
         $lines[] = 'Inventory item with no note: no human has described this class. Read the source for what it does; name it a landmark in etruscan.php if it deserves a note.';
         $lines[] = '';
@@ -223,6 +235,8 @@ final class LookupNode extends Tool
             }
         }
 
+        $lines = [...$lines, ...$this->knowledgeSection([$parsedNote->alias])];
+
         $source = $parsedNote->frontmatter[IdentityFrontmatterKey::Source->value] ?? null;
 
         if (is_string($source)) {
@@ -234,5 +248,16 @@ final class LookupNode extends Tool
         $lines[] = NoteTrustReminder::LINE;
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * @param  list<string>  $references
+     * @return list<string>
+     */
+    private function knowledgeSection(array $references): array
+    {
+        $lines = $this->knowledgeLens->aboutLines($references);
+
+        return $lines === [] ? [] : ['', 'Knowledge about this class (lookup-node takes the id):', ...$lines];
     }
 }

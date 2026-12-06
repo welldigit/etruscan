@@ -49,6 +49,15 @@ final class EtruscanConfig
     }
 
     /**
+     * Absolute path to the knowledge folder: `knowledge/` at the app root
+     * unless configured — visible on purpose, because people read it too.
+     */
+    public static function knowledgePath(): string
+    {
+        return AbsolutePathResolver::resolve(self::string('knowledge_path', 'knowledge'));
+    }
+
+    /**
      * Token budget for the orientation index (map.md), the one Etruscan file
      * loaded into every session. Zero or less switches the cap off.
      */

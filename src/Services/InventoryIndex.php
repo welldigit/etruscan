@@ -18,7 +18,7 @@ use WellDigit\Etruscan\Utilities\SourcePathRelativizer;
  * shapes — typed item IDs, plain strings and lists — so a scanner for another
  * language can produce the same file and every reader keeps working.
  *
- * @phpstan-type InventoryItem array{id: string, fqcn: string, declaration: string, kind: string, alias: string|null, source: string, axes: array<string, list<string>>, references: list<string>}
+ * @phpstan-type InventoryItem array{id: string, fqcn: string, declaration: string, kind: string, alias: string|null, source: string, surface: string, body: string, axes: array<string, list<string>>, references: list<string>}
  * @phpstan-type InventoryData array{version: int, items: list<InventoryItem>}
  */
 #[\EtruscanNode('inventory-index')]
@@ -26,7 +26,7 @@ use WellDigit\Etruscan\Utilities\SourcePathRelativizer;
 #[\EtruscanContext('inventory')]
 final class InventoryIndex
 {
-    public const int VERSION = 1;
+    public const int VERSION = 2;
 
     public const string FILE_NAME = 'inventory.json';
 
@@ -70,6 +70,8 @@ final class InventoryIndex
                 'kind' => $scannedClass->kind,
                 'alias' => $scannedClass->alias,
                 'source' => SourcePathRelativizer::relativize($scannedClass->sourcePath),
+                'surface' => $scannedClass->surfaceHash,
+                'body' => $scannedClass->bodyHash,
                 'axes' => $axes,
                 'references' => $references,
             ];
@@ -208,6 +210,8 @@ final class InventoryIndex
                 || ! is_string($item['fqcn'] ?? null)
                 || ! is_string($item['kind'] ?? null)
                 || ! is_string($item['source'] ?? null)
+                || ! is_string($item['surface'] ?? null)
+                || ! is_string($item['body'] ?? null)
                 || ! is_array($item['axes'] ?? null)
                 || ! is_array($item['references'] ?? null)) {
                 return null;

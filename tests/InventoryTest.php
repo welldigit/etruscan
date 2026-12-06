@@ -347,7 +347,7 @@ test('the inventory index finds by id, fqcn or a unique short name, and rejects 
         ->and($index->search($this->vaultPath, 'invoice', 5))->toBe([])
         ->and($index->referencedBy($this->vaultPath, 'class:Fixture\App\Models\Invoice'))->toBe([]);
 
-    File::put($this->vaultPath.'/.reports/'.InventoryIndex::FILE_NAME, json_encode(['version' => 1, 'items' => [['id' => 1]]], JSON_THROW_ON_ERROR));
+    File::put($this->vaultPath.'/.reports/'.InventoryIndex::FILE_NAME, json_encode(['version' => InventoryIndex::VERSION, 'items' => [['id' => 1]]], JSON_THROW_ON_ERROR));
 
     expect($index->read($this->vaultPath))->toBeNull();
 });

@@ -17,4 +17,5 @@ enum CheckCategory: string
     case ScanIncomplete = 'scan-incomplete';
     case StaleDigest = 'stale-digest';
     case Manifest = 'manifest';
+    case Knowledge = 'knowledge';
 }

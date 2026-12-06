@@ -37,6 +37,15 @@ return [
     'manifest_path' => env('ETRUSCAN_MANIFEST', 'etruscan.php'),
 
     /*
+    | Knowledge as Code: human-owned markdown entries (specs, decisions,
+    | findings, notes, rules, terms), each bound to inventory items through
+    | its `about` list. Generation never rewrites them; it only stamps the
+    | witness hashes etruscan:check uses to flag drift.
+    */
+
+    'knowledge_path' => env('ETRUSCAN_KNOWLEDGE', 'knowledge'),
+
+    /*
     | Token budget for the orientation index (map.md), the file imported into
     | CLAUDE.md and loaded into every session. When the full index would cost
     | more, descriptions are shortened, then landmark lines are left out, and

@@ -19,6 +19,8 @@ final readonly class ScannedClass
      * @param  list<ReferenceEvidence>  $evidence  Class-scoped usage locations in sourcePath.
      * @param  string  $declaration  What the source declares: class, interface, trait or enum.
      * @param  string  $kind  What the item is in its framework — model, controller, job… — or the declaration when unknown.
+     * @param  string  $surfaceHash  Hash of what callers see: the declaration line and public method signatures.
+     * @param  string  $bodyHash  Hash of the whole class source.
      */
     public function __construct(
         public string $fqcn,
@@ -30,6 +32,8 @@ final readonly class ScannedClass
         public array $evidence = [],
         public string $declaration = 'class',
         public string $kind = 'class',
+        public string $surfaceHash = '',
+        public string $bodyHash = '',
     ) {}
 
     /**
@@ -56,6 +60,8 @@ final readonly class ScannedClass
             evidence: $this->evidence,
             declaration: $this->declaration,
             kind: $kind,
+            surfaceHash: $this->surfaceHash,
+            bodyHash: $this->bodyHash,
         );
     }
 

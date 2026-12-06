@@ -99,6 +99,7 @@ final class CodebaseScanner
                     classFact: $classFact,
                     path: $path,
                     references: array_map(static fn ($evidence): string => $evidence->target, $classFact['evidence']),
+                    source: substr($contents, $classFact['start'], $classFact['end'] - $classFact['start'] + 1),
                 );
             }
         }
@@ -129,7 +130,7 @@ final class CodebaseScanner
      * @param  ClassFact  $classFact
      * @param  list<string>  $references
      */
-    private function mapToScannedClass(array $classFact, string $path, array $references): ScannedClass
+    private function mapToScannedClass(array $classFact, string $path, array $references, string $source): ScannedClass
     {
         $alias = null;
 
@@ -162,6 +163,8 @@ final class CodebaseScanner
             evidence: $classFact['evidence'],
             declaration: $classFact['declaration'],
             kind: $classFact['declaration'],
+            surfaceHash: substr(hash('sha256', implode("\n", $classFact['surface'])), 0, 12),
+            bodyHash: substr(hash('sha256', $source), 0, 12),
         );
     }
 }

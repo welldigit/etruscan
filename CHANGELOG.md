@@ -18,10 +18,16 @@ The first step from "a map of annotated classes" to a **Code Inventory**: every 
 - **The orientation budget.** `map.md` now opens with an inventory summary (item count, kinds, domains) and is capped by `orientation_budget` (default 1,500 tokens, `ETRUSCAN_ORIENTATION_BUDGET`, 0 to switch off). Over budget, descriptions are clipped, then left out, then landmark lines are capped per group, and the file says what was cut.
 - **The inventory through the map tools.** `lookup-node` accepts an FQCN or unique short class name and answers with an inventory card (kind, axes, references in both directions) for a class that has no note. `search-map` lists up to five matching inventory classes with no note beside its node matches, so a search for an unannotated class is no longer a miss.
 
+- **Knowledge as Code.** Markdown entries under `knowledge/` (`knowledge_path`, `ETRUSCAN_KNOWLEDGE`) with a typed frontmatter: `id`, `type` (spec, decision, finding, note, rule, term), `title`, `status`, `provenance` and `about`, the inventory items the entry is about. `etruscan:new` scaffolds one.
+- **Witnesses and freshness.** `etruscan:generate` stamps each `about` item's hash (public surface, or whole body with `strict: true`) into the entry once; when the code changes the entry reads as drifted until `etruscan:verify <id>` re-stamps it. `etruscan:check` reports broken references and malformed entries as errors, drifted and unstamped entries as warnings.
+- **Provenance.** Entries are `human`, `agent-proposed` or `human-approved`; `etruscan:approve <id>` promotes an agent's draft. Every entry the map tools serve ends with a trust line naming its provenance and freshness.
+- **Knowledge through the map tools.** `lookup-node` takes a knowledge id; node and inventory cards list the knowledge about the class; `search-map` matches entry ids, titles and bodies.
+- **Witness hashes in the inventory.** Inventory items carry `surface` and `body` hashes (inventory schema version 2).
+
 ### Changed
 
 - `etruscan:export` scans the configured roots so the index carries the same inventory summary that `etruscan:generate` and `etruscan:check` compute.
-- New configuration keys: `manifest_path` and `orientation_budget`.
+- New configuration keys: `manifest_path`, `knowledge_path` and `orientation_budget`.
 
 ## [1.4.0] - 2026-10-05
 

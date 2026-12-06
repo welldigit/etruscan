@@ -14,6 +14,7 @@ use WellDigit\Etruscan\Services\BrokenLinkChecker;
 use WellDigit\Etruscan\Services\CodebaseScanner;
 use WellDigit\Etruscan\Services\DigestStalenessChecker;
 use WellDigit\Etruscan\Services\DuplicateAliasChecker;
+use WellDigit\Etruscan\Services\KnowledgeChecker;
 use WellDigit\Etruscan\Services\NodeGraphBuilder;
 use WellDigit\Etruscan\Services\StructuralMapChecker;
 use WellDigit\Etruscan\Services\UnresolvedAttributeChecker;
@@ -42,6 +43,7 @@ final class EtruscanCheckCommand extends Command
         DigestStalenessChecker $digestStalenessChecker,
         StructuralMapChecker $structuralMapChecker,
         UnresolvedAttributeChecker $unresolvedAttributeChecker,
+        KnowledgeChecker $knowledgeChecker,
     ): int {
         $scannedFolders = EtruscanConfig::scannedFolders();
         $vaultPath = EtruscanConfig::vaultPath();
@@ -54,6 +56,7 @@ final class EtruscanCheckCommand extends Command
 
         $findings = [
             ...$codebaseScanner->manifestFindings,
+            ...$knowledgeChecker($scannedClasses),
             ...$duplicateAliasChecker($scannedClasses),
             ...$unresolvedAttributeChecker($scannedClasses),
             ...$vocabularyChecker($scannedClasses, $vocabulary),
