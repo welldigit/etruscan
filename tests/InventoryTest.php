@@ -180,13 +180,19 @@ test('manifest kinds teach the resolver a base type it does not know', function 
 });
 
 test('axes come from rules, the most specific rule wins, and items and attributes override in turn', function () {
-    $byFqcn = inventoryByFqcn(app(CodebaseScanner::class)([$this->fixtureDirectory]));
+    $axes = [];
 
-    expect($byFqcn['Fixture\App\Domain\Billing\Actions\CreateInvoice']->axes)->toBe(['domain' => ['billing'], 'layer' => ['action']])
-        ->and($byFqcn['Fixture\App\Domain\Billing\Contracts\Gateway']->axes)->toBe(['domain' => ['billing'], 'layer' => ['contract']])
-        ->and($byFqcn['Fixture\App\Domain\Billing\Actions\VoidInvoice']->axes)->toBe(['domain' => ['payments'], 'layer' => ['action']])
-        ->and($byFqcn['Fixture\App\Support\Legacy']->axes)->toBe(['domain' => ['billing'], 'layer' => ['service']])
-        ->and($byFqcn['Fixture\App\Models\Invoice']->axes)->toBe([]);
+    foreach (app(CodebaseScanner::class)([$this->fixtureDirectory]) as $class) {
+        $classAxes = $class->axes;
+        ksort($classAxes);
+        $axes[$class->fqcn] = $classAxes;
+    }
+
+    expect($axes['Fixture\App\Domain\Billing\Actions\CreateInvoice'])->toBe(['domain' => ['billing'], 'layer' => ['action']])
+        ->and($axes['Fixture\App\Domain\Billing\Contracts\Gateway'])->toBe(['domain' => ['billing'], 'layer' => ['contract']])
+        ->and($axes['Fixture\App\Domain\Billing\Actions\VoidInvoice'])->toBe(['domain' => ['payments'], 'layer' => ['action']])
+        ->and($axes['Fixture\App\Support\Legacy'])->toBe(['domain' => ['billing'], 'layer' => ['service']])
+        ->and($axes['Fixture\App\Models\Invoice'])->toBe([]);
 });
 
 test('a manifest landmark becomes a node with a note, exactly like an attributed class', function () {

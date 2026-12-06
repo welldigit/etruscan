@@ -75,9 +75,9 @@ final readonly class ManifestLoader
         $parsed = [];
 
         foreach ($rules as $pattern => $axes) {
-            $normalized = is_string($pattern) ? $this->axes($axes) : null;
+            $normalized = $this->axes($axes);
 
-            if ($normalized === null) {
+            if (! is_string($pattern) || $normalized === null) {
                 $issues[] = sprintf('Manifest rule [%s] is skipped: expected pattern => [axis => value(s)].', (string) $pattern);
 
                 continue;
@@ -104,9 +104,9 @@ final readonly class ManifestLoader
         $parsed = [];
 
         foreach ($items as $fqcn => $axes) {
-            $normalized = is_string($fqcn) ? $this->axes($axes) : null;
+            $normalized = $this->axes($axes);
 
-            if ($normalized === null) {
+            if (! is_string($fqcn) || $normalized === null) {
                 $issues[] = sprintf('Manifest item [%s] is skipped: expected FQCN => [axis => value(s)].', (string) $fqcn);
 
                 continue;

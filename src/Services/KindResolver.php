@@ -4,6 +4,22 @@ declare(strict_types=1);
 
 namespace WellDigit\Etruscan\Services;
 
+use Illuminate\Console\Command;
+use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Scope;
+use Illuminate\Database\Seeder;
+use Illuminate\Foundation\Bus\Dispatchable as BusDispatchable;
+use Illuminate\Foundation\Events\Dispatchable as EventDispatchable;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Mail\Mailable;
+use Illuminate\Notifications\Notification;
+use Illuminate\Routing\Controller;
+use Illuminate\Support\ServiceProvider;
+use Illuminate\View\Component as ViewComponent;
 use WellDigit\Etruscan\Payloads\ScannedClass;
 
 /**
@@ -27,23 +43,23 @@ final class KindResolver
      * @var array<string, string>
      */
     public const array FRAMEWORK_TYPES = [
-        'Illuminate\Foundation\Http\FormRequest' => 'form-request',
-        'Illuminate\Http\Resources\Json\JsonResource' => 'resource',
-        'Illuminate\Database\Eloquent\Factories\Factory' => 'factory',
-        'Illuminate\Database\Eloquent\Model' => 'model',
-        'Illuminate\Database\Seeder' => 'seeder',
-        'Illuminate\Console\Command' => 'command',
-        'Illuminate\Support\ServiceProvider' => 'provider',
-        'Illuminate\Mail\Mailable' => 'mailable',
-        'Illuminate\Notifications\Notification' => 'notification',
+        FormRequest::class => 'form-request',
+        JsonResource::class => 'resource',
+        Factory::class => 'factory',
+        Model::class => 'model',
+        Seeder::class => 'seeder',
+        Command::class => 'command',
+        ServiceProvider::class => 'provider',
+        Mailable::class => 'mailable',
+        Notification::class => 'notification',
         'Livewire\Component' => 'livewire',
-        'Illuminate\View\Component' => 'view-component',
-        'Illuminate\Routing\Controller' => 'controller',
-        'Illuminate\Contracts\Validation\ValidationRule' => 'validation-rule',
-        'Illuminate\Contracts\Database\Eloquent\CastsAttributes' => 'cast',
-        'Illuminate\Database\Eloquent\Scope' => 'scope',
-        'Illuminate\Foundation\Events\Dispatchable' => 'event',
-        'Illuminate\Foundation\Bus\Dispatchable' => 'job',
+        ViewComponent::class => 'view-component',
+        Controller::class => 'controller',
+        ValidationRule::class => 'validation-rule',
+        CastsAttributes::class => 'cast',
+        Scope::class => 'scope',
+        EventDispatchable::class => 'event',
+        BusDispatchable::class => 'job',
         'Spatie\LaravelData\Data' => 'data',
         'Throwable' => 'exception',
         'Exception' => 'exception',
