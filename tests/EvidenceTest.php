@@ -11,10 +11,12 @@ use WellDigit\Etruscan\Services\TestTraceIndex;
 
 function evidenceGit(string $root, string ...$arguments): void
 {
-    $command = array_merge(['git', '-C', $root, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', '-c', 'commit.gpgsign=false'], $arguments);
+    $command = ['git', '-C', $root, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.com', '-c', 'commit.gpgsign=false', ...array_values($arguments)];
     $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
 
-    expect($process)->toBeResource();
+    if ($process === false) {
+        throw new RuntimeException('git could not be started.');
+    }
 
     stream_get_contents($pipes[1]);
     stream_get_contents($pipes[2]);
