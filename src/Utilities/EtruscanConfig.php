@@ -25,6 +25,8 @@ final class EtruscanConfig
     /** Tokens the orientation index may cost in every session, by default. */
     public const int DEFAULT_ORIENTATION_BUDGET = 1500;
 
+    public const int DEFAULT_HISTORY_COMMITS = 500;
+
     /**
      * Absolute path to the vault, resolved against the app base path when the
      * configured value is relative.
@@ -166,6 +168,28 @@ final class EtruscanConfig
         $charsPerToken = config('etruscan.chars_per_token', TokenEstimator::DEFAULT_CHARS_PER_TOKEN);
 
         return is_numeric($charsPerToken) ? max((int) $charsPerToken, 1) : TokenEstimator::DEFAULT_CHARS_PER_TOKEN;
+    }
+
+    /**
+     * Absolute path to a Clover coverage report, or null when none is
+     * configured. When set, test traces carry line coverage per class.
+     */
+    public static function coverageReport(): ?string
+    {
+        $value = config('etruscan.coverage_report');
+
+        return is_string($value) && $value !== '' ? AbsolutePathResolver::resolve($value) : null;
+    }
+
+    /**
+     * How many recent commits the history evidence reads; zero or less
+     * switches it off.
+     */
+    public static function historyCommits(): int
+    {
+        $commits = config('etruscan.history_commits', self::DEFAULT_HISTORY_COMMITS);
+
+        return is_numeric($commits) ? (int) $commits : self::DEFAULT_HISTORY_COMMITS;
     }
 
     private static function string(string $key, string $default): string

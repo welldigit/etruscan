@@ -13,6 +13,7 @@ use WellDigit\Etruscan\Enums\IdentityFrontmatterKey;
 use WellDigit\Etruscan\Enums\UsageEventType;
 use WellDigit\Etruscan\Enums\UsageOutcome;
 use WellDigit\Etruscan\Mcp\Services\ConsultationRecorder;
+use WellDigit\Etruscan\Mcp\Services\EvidenceLens;
 use WellDigit\Etruscan\Mcp\Services\KnowledgeLens;
 use WellDigit\Etruscan\Mcp\Services\MapReader;
 use WellDigit\Etruscan\Mcp\Services\NodeLookup;
@@ -49,6 +50,7 @@ final class LookupNode extends Tool
         private readonly ConsultationRecorder $consultationRecorder,
         private readonly InventoryIndex $inventoryIndex,
         private readonly KnowledgeLens $knowledgeLens,
+        private readonly EvidenceLens $evidenceLens,
     ) {}
 
     /**
@@ -180,7 +182,7 @@ final class LookupNode extends Tool
             }
         }
 
-        $lines = [...$lines, ...$this->knowledgeSection([$item['id']])];
+        $lines = [...$lines, ...$this->contextSection([$item['id']])];
 
         $lines[] = '';
         $lines[] = 'Inventory item with no note: no human has described this class. Read the source for what it does; name it a landmark in etruscan.php if it deserves a note.';
@@ -235,7 +237,7 @@ final class LookupNode extends Tool
             }
         }
 
-        $lines = [...$lines, ...$this->knowledgeSection($parsedNote->alias === null ? [] : [$parsedNote->alias])];
+        $lines = [...$lines, ...$this->contextSection($parsedNote->alias === null ? [] : [$parsedNote->alias])];
 
         $source = $parsedNote->frontmatter[IdentityFrontmatterKey::Source->value] ?? null;
 
@@ -254,7 +256,7 @@ final class LookupNode extends Tool
      * @param  list<string>  $references
      * @return list<string>
      */
-    private function knowledgeSection(array $references): array
+    private function contextSection(array $references): array
     {
         $knowledge = $this->knowledgeLens->aboutLines($references);
         $rules = $this->knowledgeLens->ruleLines($references);
@@ -266,6 +268,12 @@ final class LookupNode extends Tool
 
         if ($rules !== []) {
             $lines = [...$lines, '', 'Rules this class must follow (etruscan:check enforces them):', ...$rules];
+        }
+
+        $evidence = $this->evidenceLens->lines($references);
+
+        if ($evidence !== []) {
+            $lines = [...$lines, '', 'Evidence:', ...$evidence];
         }
 
         return $lines;

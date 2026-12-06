@@ -1,22 +1,86 @@
 # Etruscan
 
-Mark the classes that matter with PHP attributes. Etruscan projects them into a knowledge graph of plain markdown, committed to the repo: structure derived from real code by static analysis, intent written by humans, both readable by any coding agent in a few hundred tokens — enough to know which few of a few thousand lines of source are worth opening.
+Etruscan keeps two things next to your Laravel code, in your repo, readable by people and coding agents alike:
 
-Made by [Well Digit](https://welldigit.com) — [etruscan.dev](https://etruscan.dev)
+- a **Code Inventory**: every class in the app, classified (what kind of thing it is, which domain and layer it belongs to) and linked to what it references, derived from the source by static analysis and never written by hand;
+- **Knowledge as Code**: the team's specs, decisions, findings, rules and terms as reviewed markdown files, each bound to the classes it is about, and checked so that words about code that has since changed are flagged instead of trusted.
 
-## Two kinds of knowledge
+Tests and git history add **evidence** to each class (which tests name it, its coverage, how often it changes and with what). Agents reach all of it through a few MCP tools and one small index file, so they read the right files and the team's intent without crawling the codebase, and without the package itself adding much to every prompt.
 
-A codebase carries two kinds of knowledge, and an agent working in it needs both.
+Made by [Well Digit](https://welldigit.com) — [etruscan.dev](https://etruscan.dev). The whole concept, end to end, is in [docs/CONCEPT.md](docs/CONCEPT.md).
 
-**Structure** — what exists, what references what — lives in the source. Any tool can re-derive it, and agents do, on every task: grep, open, read, repeat. Most of a context window goes to rebuilding a picture the previous task already built and threw away.
+## How it fits together
 
-**Intent** — which classes matter, what each one is for, why the design took this shape — is not in the source at all. No amount of crawling recovers it. It lives in the heads of the people who wrote the code.
+```
+ source code ──scan──▶ Code Inventory ──▶ landmarks ──▶ notes in .etruscan/ ──▶ map.md (budgeted index)
+   (app/, src/)        every class: id, kind,            the classes worth      one per landmark,
+                       axes, references                  a human sentence       human Description kept
+        ▲                     │
+        │                     ├── etruscan.php manifest: rules, items, landmarks, kinds (classify without attributes)
+        │                     ├── knowledge/: specs, decisions, findings, notes, rules, terms (bound by `about`)
+        │                     └── evidence: tests that name the class, coverage, git history
+        │
+   etruscan:check ── fails CI on drift: stale map, broken knowledge, broken rules
+```
 
-Etruscan puts both into one artifact. Structure is derived by static analysis and can be checked against the current source. Its coverage is explicit: a static reference is evidence to inspect, not proof of runtime behavior. Intent is declared by humans: an attribute marks the class as worth knowing, and one sentence — written straight into the note, by you or an agent writing as you — says what it is for. The artifact is plain markdown in your repo — diffed in PRs, reviewed like code, regenerated on demand.
+| Layer | Who writes it | Where it lives | Committed? |
+| ----- | ------------- | -------------- | ---------- |
+| Inventory | derived from code | `{vault}/.reports/inventory.json` | no, rebuilt by `etruscan:generate` |
+| Classification | you, in code or manifest | `#[\Etruscan…]` attributes, `etruscan.php` | yes |
+| Notes | derived sections + your `## Description` | `.etruscan/*.md` | yes |
+| Knowledge | people (agents may propose) | `knowledge/**/*.md` | yes |
+| Evidence | derived from tests and git | `{vault}/.reports/traces.json`, `history.json` | no |
+| Orientation index | derived, token-budgeted | `.etruscan/map.md` | yes |
 
-The vault is the meeting point of human context and machine context. A person spends one sentence saying what a class is for; every agent that ever works in the repo reads that sentence for a handful of tokens instead of reconstructing an approximation from source. The map makes agents cheaper and sharper at once, and the human words on it survive every regeneration.
+Two kinds of knowledge meet here. **Structure** (what exists, what references what) lives in the source, and any tool can re-derive it; Etruscan derives it once per generation and serves it in a few lines instead of a crawl. **Intent** (which classes matter, what they are for, what must stay true, why the design took this shape) is not in the source at all. It lives in people's heads until someone writes it down; Etruscan gives it a place next to the code, ties it to the classes it describes, and tells you when the code has moved underneath it.
 
-## What a node looks like
+The design goal is the reverse of a bigger prompt: Etruscan should not noticeably raise the tokens an agent spends. The always-loaded index is capped (`orientation_budget`, 1,500 tokens by default), every tool reply is bounded and says what it held back, and knowledge appears only when a question reaches it.
+
+## The Code Inventory and the manifest
+
+Annotating is optional. Every named class, interface, trait and enum in the scanned roots is an **inventory item**, whether or not anyone marked it: `etruscan:generate` writes them all to `{vault}/.reports/inventory.json` (machine-local, like the reference index) with a typed ID such as `class:App\Models\Invoice`, a **kind**, its axes, its alias if it has one, its source path and the items it references.
+
+The kind is what the class is in Laravel — `model`, `controller`, `form-request`, `resource`, `job`, `event`, `listener`, `policy`, `middleware`, `command`, `provider`, `mailable`, `notification`, `livewire`, `view-component`, `cast`, `scope`, `validation-rule`, `factory`, `seeder`, `action`, `exception` — resolved statically from the parent chain (through your own base classes), interfaces, traits, namespace and name. Anything else is `class`, `interface`, `trait` or `enum`.
+
+Notes are still written only for **landmarks**: the classes worth a human sentence. A landmark is any class carrying `#[\EtruscanNode('alias')]`, or one named in the manifest.
+
+The **manifest** is an optional `etruscan.php` at the app root that classifies the code without touching it:
+
+```php
+<?php
+
+return [
+    // FQCN pattern => axes. `*` matches within one namespace segment, `**` across segments.
+    'rules' => [
+        'App\Domain\Billing\**' => ['domain' => 'billing'],
+        'App\Domain\Monitor\**' => ['domain' => 'monitor'],
+        '**\Actions\*'           => ['layer' => 'action'],
+    ],
+
+    // One class, overriding the rules.
+    'items' => [
+        'App\Support\LegacyBilling' => ['domain' => 'billing', 'layer' => 'service'],
+    ],
+
+    // alias => FQCN: these classes get a note, exactly as if they carried #[\EtruscanNode].
+    'landmarks' => [
+        'plan-limit-guard' => 'App\Domain\Billing\EnforcePlanLimit',
+    ],
+
+    // Your own base types => kind, checked before the built-in ones.
+    'kinds' => [
+        'App\Support\Handler' => 'handler',
+    ],
+];
+```
+
+For each axis the most specific matching rule wins over a broader one, an `items` entry wins over rules, and an attribute on the class wins over everything — code that speaks about itself has the last word. `etruscan:check` reports landmarks that point at a class the scan did not find (an error: usually a rename), and items or rules that match nothing (warnings). Editing the manifest marks the map stale until you regenerate.
+
+With the map tools, `lookup-node` takes an FQCN or a unique short class name and answers with the item's inventory card when it has no note, and `search-map` lists matching inventory classes beside the notes it finds.
+
+## Landmarks: what a node looks like
+
+Notes are written only for **landmarks**, the classes worth a human sentence: a class carrying `#[\EtruscanNode('alias')]`, or one named under `landmarks` in the manifest.
 
 Annotate a class:
 
@@ -96,59 +160,27 @@ A note whose class lost its `#[\EtruscanNode]` is deleted only when it contains 
 
 The scanner parses source with nikic/php-parser; it does not execute the scanned class bodies. Axis recognition currently uses Composer autoloading to identify axis subclasses. The scanner continues past unparseable files to collect diagnostics, but generation fails before writing if any file could not be parsed. An explicitly configured root that is missing is reported and makes the scan incomplete; left unset, the scan covers whichever of `app/` and `src/` exist.
 
-## If you are an agent
+## Identity and axes
 
-This repository ships its own vault: [`.etruscan/`](.etruscan) is Etruscan's map of Etruscan. In any project that uses the package:
+`#[\EtruscanNode('alias')]` marks a class as a node — that part is fixed. The **alias is the permanent name** of a node: it keys the file, the wikilinks, and the human notes. Every other dimension is an **axis**, a lens you can reshape at any time. Swap the whole taxonomy and regenerate: the graph reorganizes around the same stable nodes without losing a note, a link, or a human's words.
 
-1. **Let the map tell you which source to read.** Resolve the alias, read the note, follow the edges — then open the file at `source:` for the implementation. The map narrows a codebase to the files that matter; it does not stand in for reading them.
-2. **Use `## Referenced by` for impact analysis.** Before changing a class, start with annotated inbound references, then use `trace-node` for source evidence from unannotated callers too. Verify behavior in source; static references do not establish everything a change affects.
-3. **Treat human text as protected.** The `## Description` and everything below the derived sections was written by a person and is the one part of the map you cannot reconstruct. Deliberate improvement is welcome — correcting a description your own change has just invalidated counts, and deserves a mention to the human. Mechanical rewriting and "syncing with code" are not.
-4. **Never edit derived sections by hand.** Change the code or the attributes, then run `php artisan etruscan:generate`.
-5. **Keep the map complete.** A class without a node has no curated note, but its usages remain discoverable in the local source-reference index. When you add a class that matters, annotate it, regenerate, and fill the empty `## Description` the generator seeds in the new note — as a human would.
+Four axes ship as a default taxonomy:
 
-With [Laravel Boost](https://github.com/laravel/boost), the `etruscan-navigate` skill encodes 1–4, `etruscan-annotate` encodes 5, and the core guideline keeps regeneration part of your normal working loop. When the map tools are connected — automatically under Boost, through Etruscan's own server otherwise — prefer them over raw file reads: one call each, measured so the team can improve the map (see below).
+| Attribute         | Frontmatter key | Question it answers                                                                 | Example values                                           |
+| ----------------- | --------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `EtruscanLayer`   | `layer`         | What *kind* of class is this, architecturally?                                      | `action`, `model`, `query`, `data`, `observer`, `policy` |
+| `EtruscanDomain`  | `domain`        | Which *business area* owns it?                                                      | `booking`, `invoice`, `monitor`                          |
+| `EtruscanContext` | `context`       | Which *bounded context* does it operate in? Repeatable when a class serves several. | `monitor`, `team`, `billing`                             |
+| `EtruscanSlice`   | `slice`         | Which *vertical feature* does it help deliver, across layers and domains?           | `SystemSetup`, `Checkout`, `Onboarding`                  |
 
-## The Code Inventory and the manifest
-
-Annotating is optional. Every named class, interface, trait and enum in the scanned roots is an **inventory item**, whether or not anyone marked it: `etruscan:generate` writes them all to `{vault}/.reports/inventory.json` (machine-local, like the reference index) with a typed ID such as `class:App\Models\Invoice`, a **kind**, its axes, its alias if it has one, its source path and the items it references.
-
-The kind is what the class is in Laravel — `model`, `controller`, `form-request`, `resource`, `job`, `event`, `listener`, `policy`, `middleware`, `command`, `provider`, `mailable`, `notification`, `livewire`, `view-component`, `cast`, `scope`, `validation-rule`, `factory`, `seeder`, `action`, `exception` — resolved statically from the parent chain (through your own base classes), interfaces, traits, namespace and name. Anything else is `class`, `interface`, `trait` or `enum`.
-
-Notes are still written only for **landmarks**: the classes worth a human sentence. A landmark is any class carrying `#[\EtruscanNode('alias')]`, or one named in the manifest.
-
-The **manifest** is an optional `etruscan.php` at the app root that classifies the code without touching it:
+They are defaults, not a closed set. Any subclass of `EtruscanAxis` is an axis — no registration needed:
 
 ```php
-<?php
-
-return [
-    // FQCN pattern => axes. `*` matches within one namespace segment, `**` across segments.
-    'rules' => [
-        'App\Domain\Billing\**' => ['domain' => 'billing'],
-        'App\Domain\Monitor\**' => ['domain' => 'monitor'],
-        '**\Actions\*'           => ['layer' => 'action'],
-    ],
-
-    // One class, overriding the rules.
-    'items' => [
-        'App\Support\LegacyBilling' => ['domain' => 'billing', 'layer' => 'service'],
-    ],
-
-    // alias => FQCN: these classes get a note, exactly as if they carried #[\EtruscanNode].
-    'landmarks' => [
-        'plan-limit-guard' => 'App\Domain\Billing\EnforcePlanLimit',
-    ],
-
-    // Your own base types => kind, checked before the built-in ones.
-    'kinds' => [
-        'App\Support\Handler' => 'handler',
-    ],
-];
+#[\Attribute(\Attribute::TARGET_CLASS | \Attribute::IS_REPEATABLE)]
+final readonly class EtruscanCriticality extends \WellDigit\Etruscan\Attributes\EtruscanAxis {}
 ```
 
-For each axis the most specific matching rule wins over a broader one, an `items` entry wins over rules, and an attribute on the class wins over everything — code that speaks about itself has the last word. `etruscan:check` reports landmarks that point at a class the scan did not find (an error: usually a rename), and items or rules that match nothing (warnings). Editing the manifest marks the map stale until you regenerate.
-
-With the map tools, `lookup-node` takes an FQCN or a unique short class name and answers with the item's inventory card when it has no note, and `search-map` lists matching inventory classes beside the notes it finds.
+`#[\EtruscanCriticality('high')]` now renders as `criticality: high` — the key is the class short name, lowercased, minus the leading `Etruscan`. Custom keys must not shadow the identity keys (`alias`, `class`, `fqcn`, `extends`, `source`); Etruscan fails loud if they do. Declared in the global namespace as above, with its folder added to your `composer.json` classmap — exactly how the bundled ones ship — a custom axis needs no import either. Declare it inside a namespace instead and annotate with that name, like any other class of yours.
 
 ## Knowledge as Code
 
@@ -205,27 +237,36 @@ Controllers stay thin so every write path goes through one tested action.
 
 A selector is a map of `class` (FQCN globs, as in the manifest), `kind` or any axis; every key must match, and a list matches any of its values. A violation names both classes and the rule. To switch a rule on in a codebase that already breaks it, run `php artisan etruscan:check --baseline` once: today's violations go to `{vault}/rules-baseline.json` (commit it), only new ones fail, and check asks you to re-run `--baseline` when fixed ones can leave the file. `lookup-node` lists the rules a class must follow, so an agent sees the constraint before it changes the code.
 
-## Identity and axes
+## Evidence: tests and history
 
-`#[\EtruscanNode('alias')]` marks a class as a node — that part is fixed. The **alias is the permanent name** of a node: it keys the file, the wikilinks, and the human notes. Every other dimension is an **axis**, a lens you can reshape at any time. Swap the whole taxonomy and regenerate: the graph reorganizes around the same stable nodes without losing a note, a link, or a human's words.
+Two more facts about each inventory item come from places the code already keeps, and both are written by `etruscan:generate` into machine-local reports:
 
-Four axes ship as a default taxonomy:
+- **Tests.** `{vault}/.reports/traces.json` lists, per class, the test files under `tests_path` that name it (a static read, no test run). Point `coverage_report` (`ETRUSCAN_COVERAGE`) at a Clover file, such as the one `pest --coverage-clover build/clover.xml` writes, and each class also carries its line coverage.
+- **History.** `{vault}/.reports/history.json` comes from one `git log` over the last `history_commits` commits (500 by default, `0` to switch off): how often each class changed, when it last changed, how many people changed it, and which classes usually change with it. Author identities are counted, never stored. Commits that touch more than 30 classes are left out of the "changes with" pairs, so a sweeping rename does not tie everything to everything.
 
-| Attribute         | Frontmatter key | Question it answers                                                                 | Example values                                           |
-| ----------------- | --------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| `EtruscanLayer`   | `layer`         | What *kind* of class is this, architecturally?                                      | `action`, `model`, `query`, `data`, `observer`, `policy` |
-| `EtruscanDomain`  | `domain`        | Which *business area* owns it?                                                      | `booking`, `invoice`, `monitor`                          |
-| `EtruscanContext` | `context`       | Which *bounded context* does it operate in? Repeatable when a class serves several. | `monitor`, `team`, `billing`                             |
-| `EtruscanSlice`   | `slice`         | Which *vertical feature* does it help deliver, across layers and domains?           | `SystemSetup`, `Checkout`, `Onboarding`                  |
+`lookup-node` adds these as two short lines on the class's card, each only when its report exists:
 
-They are defaults, not a closed set. Any subclass of `EtruscanAxis` is an axis — no registration needed:
-
-```php
-#[\Attribute(\Attribute::TARGET_CLASS | \Attribute::IS_REPEATABLE)]
-final readonly class EtruscanCriticality extends \WellDigit\Etruscan\Attributes\EtruscanAxis {}
+```
+Evidence:
+tests: 2 file(s) name it (tests/Feature/RefundTest.php, tests/Unit/LedgerTest.php) · line coverage 82.5%
+history: 14 change(s) in the last 500 commit(s), last on 2026-11-02, by 3 author(s) · usually changes with: class:App\Billing\Ledger (6)
 ```
 
-`#[\EtruscanCriticality('high')]` now renders as `criticality: high` — the key is the class short name, lowercased, minus the leading `Etruscan`. Custom keys must not shadow the identity keys (`alias`, `class`, `fqcn`, `extends`, `source`); Etruscan fails loud if they do. Declared in the global namespace as above, with its folder added to your `composer.json` classmap — exactly how the bundled ones ship — a custom axis needs no import either. Declare it inside a namespace instead and annotate with that name, like any other class of yours.
+`php artisan etruscan:hotspots` puts them together: the most-changed classes beside their test count, coverage and the knowledge bound to them. A class that changes often and has no tests or no knowledge is where the next spec, decision or test pays off most.
+
+## If you are an agent
+
+This repository ships its own vault: [`.etruscan/`](.etruscan) is Etruscan's map of Etruscan. In any project that uses the package:
+
+1. **Let the map tell you which source to read.** Search, look up the class or alias, follow the edges, then open the file at `source:` for the implementation. The map narrows a codebase to the files that matter; it does not stand in for reading them.
+2. **Use `Referenced by` for impact analysis.** Before changing a class, start with its inbound references, then use `trace-node` for source evidence from unannotated callers too. Static references do not establish everything a change affects.
+3. **Read the knowledge and its trust line.** A card lists the specs, decisions and findings about the class and the rules it must follow. Rely on an entry for intent when its trust line says a person stands behind it and it is `current`; when it is `drifted`, `broken` or `agent-proposed`, verify in source first. On anything checkable, the source is the authority.
+4. **Treat human text as protected.** A note's `## Description`, everything below its derived sections, and every knowledge entry were written by people. Correcting words your own change has just invalidated is welcome and deserves a mention; mechanical rewriting is not. Never edit `witness` or `provenance` lines.
+5. **Never edit derived sections by hand.** Change the code, the attributes or the manifest, then run `php artisan etruscan:generate`.
+6. **Leave what you learned.** When you find something the code does not say (a trap, a constraint, the real reason behind odd code), call `record-finding`. It is saved as agent-proposed for a person to approve.
+7. **Keep the map complete.** When you add a class that matters, make it a landmark (attribute or manifest), regenerate, and fill the empty `## Description` as a human would.
+
+With [Laravel Boost](https://github.com/laravel/boost) or the Claude Code plugin, the `etruscan-navigate` skill encodes 1, 2, 4 and 5, `etruscan-knowledge` encodes 3 and 6, and `etruscan-annotate` encodes 7. When the map tools are connected, prefer them over raw file reads: one call each, measured so the team can improve the map (see below).
 
 ## Installation
 
@@ -253,7 +294,7 @@ php artisan boost:add-skill welldigit/etruscan --all
 
 ### Install the plugin into Claude Code
 
-Claude Code loads the same two skills, plus the MCP server, as a plugin:
+Claude Code loads the same skills, plus the MCP server, as a plugin:
 
 ```bash
 /plugin marketplace add welldigit/etruscan
@@ -311,7 +352,7 @@ php artisan etruscan:generate          # add --dry-run to preview first
 Browse `.etruscan/` in any editor, or render the graph with `php artisan etruscan:graph`. From here, the `etruscan-navigate` skill teaches an agent to read the map first and then open only the files it points at.
 
 **4. Connect the map to your agent (MCP).**
-Using [Laravel Boost](https://github.com/laravel/boost)? **Nothing to do** — Etruscan exposes its four map tools inside the `laravel-boost` MCP server your agent already connects to; verify with `php artisan boost:mcp` being present in `.mcp.json`. Not using Boost? Add Etruscan's own server to your agent's MCP config:
+Using [Laravel Boost](https://github.com/laravel/boost)? **Nothing to do** — Etruscan exposes its map tools inside the `laravel-boost` MCP server your agent already connects to; verify with `php artisan boost:mcp` being present in `.mcp.json`. Not using Boost? Add Etruscan's own server to your agent's MCP config:
 
 ```json
 { "mcpServers": { "etruscan": { "command": "php", "args": ["artisan", "etruscan:mcp"] } } }
@@ -319,22 +360,40 @@ Using [Laravel Boost](https://github.com/laravel/boost)? **Nothing to do** — E
 
 Without either, agents still work — they read the vault files directly — but consultations are not measured.
 
-## Command
+**5. Start the knowledge.** Write the first spec or decision where it hurts most (`php artisan etruscan:hotspots` shows where the code moves fastest), bind it to the classes it is about, and regenerate to stamp its witnesses:
 
 ```bash
-php artisan etruscan:generate                     # project using config
+php artisan etruscan:new spec "A refund never exceeds the original charge" --about=refund-order
+php artisan etruscan:generate
+php artisan etruscan:check
+```
+
+Add `php artisan etruscan:check --fresh --strict` to CI so drifted knowledge, broken references and broken rules show up in review.
+
+## Commands
+
+```bash
+php artisan etruscan:generate                     # scan, write notes, inventory, evidence; stamp knowledge witnesses
 php artisan etruscan:generate --dry-run           # report without writing
 php artisan etruscan:generate --group-by=domain        # per-run layout override
 php artisan etruscan:generate --group-by=layer,domain  # nested folders, one level per axis
 php artisan etruscan:generate --group-by=none          # force flat layout
 php artisan etruscan:generate --purge             # also delete orphans holding human words
 
-php artisan etruscan:new spec "Title" --about=alias  # scaffold a knowledge entry
+php artisan etruscan:check                        # drift, knowledge, specs and rules; non-zero on errors
+php artisan etruscan:check --fresh --strict       # the CI gate
+php artisan etruscan:check --baseline             # accept today's rule violations; only new ones fail
+
+php artisan etruscan:new spec "Title" --about=alias  # scaffold a knowledge entry (spec, decision, finding, note, rule, term)
 php artisan etruscan:verify refund-cap            # re-stamp after checking the words still hold
 php artisan etruscan:approve refund-cap           # promote an agent-proposed entry
 
-php artisan etruscan:export                       # write the index for CLAUDE.md
+php artisan etruscan:export                       # write the budgeted index for CLAUDE.md
 php artisan etruscan:export --stdout              # print it instead of writing
+php artisan etruscan:graph                        # self-contained HTML graph of the notes
+php artisan etruscan:hotspots                     # most-changed classes with tests, coverage and knowledge
+php artisan etruscan:usage                        # how agents used the map, misses, unread knowledge
+php artisan etruscan:mcp                          # the MCP server (stdio)
 ```
 
 ## Configuration
@@ -346,6 +405,8 @@ php artisan etruscan:export --stdout              # print it instead of writing
 | `manifest_path`    | `ETRUSCAN_MANIFEST`                          | `'etruscan.php'` | The optional inventory manifest (rules, items, landmarks, kinds), resolved against the app root             |
 | `knowledge_path`   | `ETRUSCAN_KNOWLEDGE`                         | `'knowledge'`    | Folder of knowledge entries (specs, decisions, findings, notes, rules, terms), resolved against the app root |
 | `tests_path`       | `ETRUSCAN_TESTS`                             | `'tests'`        | Where tests tagged with a spec id (`->group('id')`, `#[Group('id')]`, `@group id`) are looked up |
+| `coverage_report`  | `ETRUSCAN_COVERAGE`                          | `null`           | A Clover coverage report; when set, test traces carry line coverage per class |
+| `history_commits`  | `ETRUSCAN_HISTORY_COMMITS`                   | `500`            | Recent commits read for history evidence; `0` switches it off |
 | `orientation_budget` | `ETRUSCAN_ORIENTATION_BUDGET`              | `1500`           | Token cap for `map.md`; over it, descriptions are clipped, then landmark lines capped per group. `0` turns the cap off |
 | `group_by`         | `ETRUSCAN_GROUP_BY`                          | `null` (flat)    | Axis key(s) for subfolder grouping; comma-separated list or array nests folders in order                    |
 | `generated_marker` | —                                            | `generated_by`   | Frontmatter key marking generated notes                                                                     |
@@ -354,17 +415,6 @@ php artisan etruscan:export --stdout              # print it instead of writing
 | `usage_tracking`   | `ETRUSCAN_USAGE_TRACKING`                    | `true`           | Record MCP map consultations to `{vault}/.reports/usage.jsonl` for `etruscan:usage`; `.reports/` is git-ignored by default, so the log stays on this machine unless you deliberately commit it |
 
 Folder layout is a projection, not structure: `group_by` writes notes into `{vault}/{axisValue}/{alias}.md`, several keys nest folders in order, and a note missing an axis simply skips that level. Wikilinks are path-independent, so links keep working in any layout.
-
-## Graph view
-
-Render the whole node graph as a single self-contained HTML page — force-directed layout, node colors by any axis, search, and a per-node panel with description, metadata, and inbound/outbound references:
-
-```bash
-php artisan etruscan:graph                                   # {vault}/.reports/graph.html
-php artisan etruscan:graph --output=public/codebase.html     # custom location
-```
-
-The page embeds the graph data and has no external dependencies. Open it in any browser, online or offline, and share it with anyone — reading the map requires no repo access and no tooling. Node descriptions on the page are read from the vault notes — their only home — so generate the vault before rendering the graph.
 
 ## Checking the map
 
@@ -385,6 +435,10 @@ It reports:
 - **Unresolved attributes** — an Etruscan-named attribute that resolves to no class, which is what a missing `\` or import looks like: PHP accepts it and the class is quietly off the map (a warning, failing under `--strict`).
 - **Unknown vocabulary** — for any axis listed in the `vocabulary` config, values outside the allowed set (an error, with the closest match suggested). Axes left free-form instead get a fuzzy warning when two values look like a typo of each other (`service` vs `serivce`).
 - **Broken links** — `[[wikilinks]]` in your manual notes pointing at aliases that no longer exist (an error).
+- **Manifest** — landmarks pointing at classes the scan did not find (an error), items and rules that match nothing, and alias conflicts (warnings).
+- **Knowledge** — malformed entries and references to classes that no longer exist (errors); entries whose code changed since a person checked them, and unstamped ones (warnings).
+- **Specs** — active specs with no bound code or no tagged test, and `#[\EtruscanSpec]` ids that name no spec (warnings).
+- **Rules** — every reference a `type: rule` entry forbids (an error, or a warning by the rule's `severity`), minus the violations in `rules-baseline.json`.
 
 A node with no inbound or outbound links is not flagged: plenty of legitimate leaf classes — show-controllers that only render a view, middleware, framework response classes, console commands — have neither, and there is no way to tell those apart from a genuinely missed annotation short of hand-wiring fake dependencies. Empty `## References` and `## Referenced by` are allowed.
 
@@ -453,9 +507,10 @@ Etruscan ships its own MCP server, so agents query the map through structured to
 | Tool           | What it answers                                                                    |
 | -------------- | ---------------------------------------------------------------------------------- |
 | `map-overview` | "What is this codebase made of?" — every node grouped by a taxonomy axis           |
-| `search-map`   | "Where is X handled?" — ranked matches over aliases, classes, axes and descriptions; every word must match, and `-`, `_`, `\` count as spaces |
-| `lookup-node`  | "Tell me about this class" — the full note, ending with the source path to open    |
+| `search-map`   | "Where is X handled?" — ranked matches over aliases, classes, axes and descriptions, plus unannotated inventory classes and knowledge entries |
+| `lookup-node`  | "Tell me about this class" — the full note (or the inventory card of a class with no note), the knowledge about it, the rules it must follow and its evidence; or one knowledge entry by id with its trust line |
 | `trace-node`   | One annotated reference hop plus paginated source evidence, including unannotated callers |
+| `record-finding` | The one write: save what an agent learned as an agent-proposed finding in `knowledge/findings/` |
 
 **With Laravel Boost, connection is automatic**: Etruscan registers its tools in Boost's `boost.mcp.tools.include`, so they are served by the `laravel-boost` MCP server your agent already connects to — no `.mcp.json` change. Without Boost, add Etruscan's own server to your agent's MCP config (for Claude Code, `.mcp.json` in the project root):
 
@@ -469,7 +524,7 @@ Etruscan ships its own MCP server, so agents query the map through structured to
 
 or `claude mcp add etruscan -- php artisan etruscan:mcp`. Either way the tools read the vault on disk, so regenerate after changing annotated classes and they answer from the fresh map.
 
-**Security posture:** the server speaks stdio only — it is not an HTTP route, opens no port, and runs solely when someone with shell access starts it. All four tools read the vault and hash PHP in configured roots to check freshness (aliases are looked up, never used as file paths); the only write during consultation is the local usage log, and the server is not registered at all when `APP_ENV=production`.
+**Security posture:** the server speaks stdio only — it is not an HTTP route, opens no port, and runs solely when someone with shell access starts it. The four read tools read the vault, the knowledge folder and the local reports, and hash PHP in configured roots to check freshness (aliases are looked up, never used as file paths). The only writes are the local usage log and `record-finding`, which creates one new markdown file under `knowledge/findings/` and never overwrites one; and the server is not registered at all when `APP_ENV=production`.
 
 ## Source evidence and freshness
 
@@ -529,6 +584,17 @@ structure to committed notes without generating files or requiring the local
 index. It also checks exported content. This is the CI check for map drift;
 run it before regeneration when you want stale committed notes to fail CI.
 
+## Graph view
+
+Render the whole node graph as a single self-contained HTML page — force-directed layout, node colors by any axis, search, and a per-node panel with description, metadata, and inbound/outbound references:
+
+```bash
+php artisan etruscan:graph                                   # {vault}/.reports/graph.html
+php artisan etruscan:graph --output=public/codebase.html     # custom location
+```
+
+The page embeds the graph data and has no external dependencies. Open it in any browser, online or offline, and share it with anyone — reading the map requires no repo access and no tooling. Node descriptions on the page are read from the vault notes — their only home — so generate the vault before rendering the graph.
+
 ## Measuring usefulness
 
 Because agents reach the map through the MCP tools, usage is measured **server-side, as ground truth** — no honor system, no agent cooperation required. Every consultation is appended to `{vault}/.reports/usage.jsonl` — and `.reports/` ships its own `.gitignore`, so the log never leaves your machine unless you deliberately commit it. Then:
@@ -555,7 +621,7 @@ What this measures: every consultation through the MCP tools. What it cannot see
 ```bash
 composer install
 composer test        # Pest (via Orchestra Testbench)
-composer phpstan     # PHPStan level 7 + Larastan
+composer phpstan     # PHPStan level 9 + Larastan
 composer rector:dry  # automated refactoring check
 composer pint:dry    # code style check
 composer check       # all of the above

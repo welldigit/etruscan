@@ -13,12 +13,14 @@ use WellDigit\Etruscan\Exceptions\InvalidGroupingValueException;
 use WellDigit\Etruscan\Exceptions\ReservedAxisKeyException;
 use WellDigit\Etruscan\Payloads\NoteContent;
 use WellDigit\Etruscan\Services\CodebaseScanner;
+use WellDigit\Etruscan\Services\HistoryIndex;
 use WellDigit\Etruscan\Services\InventoryIndex;
 use WellDigit\Etruscan\Services\KnowledgeStamper;
 use WellDigit\Etruscan\Services\MapDigestRenderer;
 use WellDigit\Etruscan\Services\NodeGraphBuilder;
 use WellDigit\Etruscan\Services\NotePathResolver;
 use WellDigit\Etruscan\Services\ReferenceIndex;
+use WellDigit\Etruscan\Services\TestTraceIndex;
 use WellDigit\Etruscan\Services\UnresolvedAttributeChecker;
 use WellDigit\Etruscan\Services\VaultReader;
 use WellDigit\Etruscan\Services\VaultWriter;
@@ -48,6 +50,8 @@ final class EtruscanCommand extends Command
         MapDigestRenderer $mapDigestRenderer,
         InventoryIndex $inventoryIndex,
         KnowledgeStamper $knowledgeStamper,
+        TestTraceIndex $testTraceIndex,
+        HistoryIndex $historyIndex,
     ): int {
         $scannedFolders = EtruscanConfig::scannedFolders();
 
@@ -157,6 +161,15 @@ final class EtruscanCommand extends Command
         ));
 
         $this->info(sprintf('Inventoried %d item(s) into .reports/%s', count($scannedClasses), InventoryIndex::FILE_NAME));
+
+        $traced = $testTraceIndex->write($vaultPath, $scannedClasses);
+        $this->info(sprintf('Traced tests for %d item(s) into .reports/%s', $traced, TestTraceIndex::FILE_NAME));
+
+        $commits = $historyIndex->write($vaultPath, $scannedClasses);
+
+        if ($commits !== null) {
+            $this->info(sprintf('Read %d commit(s) of history into .reports/%s', $commits, HistoryIndex::FILE_NAME));
+        }
 
         // The exported index is the one file meant to be committed and imported
         // into CLAUDE.md; left alone it silently falls behind every regeneration.
