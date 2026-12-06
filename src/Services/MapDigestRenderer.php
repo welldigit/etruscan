@@ -29,7 +29,6 @@ use WellDigit\Etruscan\Utilities\TokenEstimator;
  * Deliberately deterministic: no timestamp, no counts that move on their own.
  * Re-exporting an unchanged map must produce a byte-identical file, or every
  * export dirties a diff and invalidates the prefix cache it exists to fill.
-
  */
 #[\EtruscanNode('map-digest-renderer')]
 #[\EtruscanLayer('service')]
