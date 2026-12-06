@@ -340,14 +340,14 @@ test('the inventory index finds by id, fqcn or a unique short name, and rejects 
         ->and($index->search($this->vaultPath, 'invoice', 0))->toBe([])
         ->and($index->referencedBy($this->vaultPath, 'class:Fixture\App\Support\Legacy'))->toBe([]);
 
-    File::put($this->vaultPath.'/.reports/'.InventoryIndex::FILE_NAME, json_encode(['version' => 99, 'items' => []]));
+    File::put($this->vaultPath.'/.reports/'.InventoryIndex::FILE_NAME, json_encode(['version' => 99, 'items' => []], JSON_THROW_ON_ERROR));
 
     expect($index->read($this->vaultPath))->toBeNull()
         ->and($index->find($this->vaultPath, 'Invoice'))->toBeNull()
         ->and($index->search($this->vaultPath, 'invoice', 5))->toBe([])
         ->and($index->referencedBy($this->vaultPath, 'class:Fixture\App\Models\Invoice'))->toBe([]);
 
-    File::put($this->vaultPath.'/.reports/'.InventoryIndex::FILE_NAME, json_encode(['version' => 1, 'items' => [['id' => 1]]]));
+    File::put($this->vaultPath.'/.reports/'.InventoryIndex::FILE_NAME, json_encode(['version' => 1, 'items' => [['id' => 1]]], JSON_THROW_ON_ERROR));
 
     expect($index->read($this->vaultPath))->toBeNull();
 });
