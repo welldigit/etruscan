@@ -32,7 +32,8 @@ final class EtruscanNewCommand extends Command
 {
     public function handle(KnowledgeBase $knowledgeBase): int
     {
-        $type = KnowledgeType::tryFrom((string) $this->argument('type'));
+        $typeArgument = $this->argument('type');
+        $type = is_string($typeArgument) ? KnowledgeType::tryFrom($typeArgument) : null;
 
         if ($type === null) {
             $this->error('Unknown type; use one of: '.implode(', ', KnowledgeType::values()).'.');
@@ -40,7 +41,8 @@ final class EtruscanNewCommand extends Command
             return self::FAILURE;
         }
 
-        $title = trim((string) $this->argument('title'));
+        $titleArgument = $this->argument('title');
+        $title = is_string($titleArgument) ? trim($titleArgument) : '';
         $idOption = $this->option('id');
         $id = is_string($idOption) && $idOption !== '' ? $idOption : Str::slug($title);
 
@@ -64,8 +66,13 @@ final class EtruscanNewCommand extends Command
             return self::FAILURE;
         }
 
-        /** @var list<string> $about */
-        $about = array_values(array_filter((array) $this->option('about'), static fn (mixed $item): bool => is_string($item) && $item !== ''));
+        $about = [];
+
+        foreach ((array) $this->option('about') as $item) {
+            if (is_string($item) && $item !== '') {
+                $about[] = $item;
+            }
+        }
 
         $lines = [
             '---',

@@ -27,7 +27,8 @@ final class EtruscanVerifyCommand extends Command
 {
     public function handle(KnowledgeBase $knowledgeBase, CodebaseScanner $codebaseScanner, KnowledgeStamper $knowledgeStamper): int
     {
-        $id = (string) $this->argument('id');
+        $argument = $this->argument('id');
+        $id = is_string($argument) ? $argument : '';
         $entry = $knowledgeBase()[$id] ?? null;
 
         if ($entry === null) {

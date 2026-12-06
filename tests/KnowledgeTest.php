@@ -180,7 +180,7 @@ test('check reports broken references and malformed knowledge as errors', functi
     knowledgeEntry($this->knowledgePath.'/c.md', "id: twin\ntype: note\ntitle: Two");
     knowledgeEntry($this->knowledgePath.'/d.md', "type: note\ntitle: No id");
     knowledgeEntry($this->knowledgePath.'/e.md', "id: odd\ntype: wish\ntitle: Odd type");
-    knowledgeEntry($this->knowledgePath.'/f.md', "title: Not knowledge, just a markdown file with frontmatter");
+    knowledgeEntry($this->knowledgePath.'/f.md', 'title: Not knowledge, just a markdown file with frontmatter');
     File::put($this->knowledgePath.'/g.md', 'No frontmatter at all.');
 
     $this->artisan('etruscan:check')
@@ -236,8 +236,10 @@ test('the writer touches only the witness and provenance lines', function () {
 test('the frontmatter parser reads inline lists and maps and skips files without frontmatter', function () {
     $parser = new FrontmatterParser;
 
+    $parsed = $parser("---\nabout: [a, 'b']\nmeta: { owner: billing, tags: [x, y] }\nquoted: \"yes: really\"\n---\nBody");
+
     expect($parser('no frontmatter'))->toBeNull()
-        ->and($parser("---\nabout: [a, 'b']\nmeta: { owner: billing, tags: [x, y] }\nquoted: \"yes: really\"\n---\nBody")['frontmatter'])->toBe([
+        ->and($parsed['frontmatter'] ?? null)->toBe([
             'about' => ['a', 'b'],
             'meta' => ['owner' => 'billing', 'tags' => ['x', 'y']],
             'quoted' => 'yes: really',
@@ -301,7 +303,7 @@ test('search-map finds knowledge by title first, then by body', function () {
     $text = (string) app(SearchMap::class)->handle(new Request(['query' => 'chargeback']))->content();
 
     expect($text)->toContain('Knowledge (lookup-node takes the id):')
-        ->and(strpos($text, 'b-title'))->toBeLessThan(strpos($text, 'a-body'))
+        ->and((int) strpos($text, 'b-title'))->toBeLessThan((int) strpos($text, 'a-body'))
         ->and(app(KnowledgeLens::class)->search('  ', 5))->toBe([]);
 });
 

@@ -25,7 +25,8 @@ final class EtruscanApproveCommand extends Command
 {
     public function handle(KnowledgeBase $knowledgeBase, KnowledgeWriter $knowledgeWriter): int
     {
-        $id = (string) $this->argument('id');
+        $argument = $this->argument('id');
+        $id = is_string($argument) ? $argument : '';
         $entry = $knowledgeBase()[$id] ?? null;
 
         if ($entry === null) {
