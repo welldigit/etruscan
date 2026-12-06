@@ -46,6 +46,14 @@ return [
     'knowledge_path' => env('ETRUSCAN_KNOWLEDGE', 'knowledge'),
 
     /*
+    | Where the tests live. A test tagged with a spec id — Pest's
+    | ->group('refund-cap'), PHPUnit's #[Group('refund-cap')] or @group —
+    | counts as that spec's test in etruscan:check and the map tools.
+    */
+
+    'tests_path' => env('ETRUSCAN_TESTS', 'tests'),
+
+    /*
     | Token budget for the orientation index (map.md), the file imported into
     | CLAUDE.md and loaded into every session. When the full index would cost
     | more, descriptions are shortened, then landmark lines are left out, and

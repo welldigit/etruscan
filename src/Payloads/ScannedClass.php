@@ -21,6 +21,7 @@ final readonly class ScannedClass
      * @param  string  $kind  What the item is in its framework — model, controller, job… — or the declaration when unknown.
      * @param  string  $surfaceHash  Hash of what callers see: the declaration line and public method signatures.
      * @param  string  $bodyHash  Hash of the whole class source.
+     * @param  list<string>  $specs  Spec ids the class or its methods declare with #[\EtruscanSpec].
      */
     public function __construct(
         public string $fqcn,
@@ -34,6 +35,7 @@ final readonly class ScannedClass
         public string $kind = 'class',
         public string $surfaceHash = '',
         public string $bodyHash = '',
+        public array $specs = [],
     ) {}
 
     /**
@@ -62,6 +64,7 @@ final readonly class ScannedClass
             kind: $kind,
             surfaceHash: $this->surfaceHash,
             bodyHash: $this->bodyHash,
+            specs: $this->specs,
         );
     }
 

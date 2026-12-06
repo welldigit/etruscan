@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace WellDigit\Etruscan\Mcp\Services;
 
+use WellDigit\Etruscan\Enums\KnowledgeType;
 use WellDigit\Etruscan\Mcp\Tools\TruncationNotice;
 use WellDigit\Etruscan\Payloads\KnowledgeEntry;
 use WellDigit\Etruscan\Services\InventoryIndex;
 use WellDigit\Etruscan\Services\ItemResolver;
 use WellDigit\Etruscan\Services\KnowledgeBase;
 use WellDigit\Etruscan\Services\KnowledgeFreshness;
+use WellDigit\Etruscan\Services\SpecTestIndex;
 use WellDigit\Etruscan\Utilities\EtruscanConfig;
 use WellDigit\Etruscan\Utilities\SourcePathRelativizer;
 use WellDigit\Etruscan\Utilities\TextClipper;
@@ -40,6 +42,7 @@ final class KnowledgeLens
     public function __construct(
         private readonly KnowledgeBase $knowledgeBase,
         private readonly InventoryIndex $inventoryIndex,
+        private readonly SpecTestIndex $specTestIndex,
     ) {}
 
     /**
@@ -94,6 +97,10 @@ final class KnowledgeLens
         }
 
         $lines[] = $freshness;
+
+        if ($entry->type === KnowledgeType::Spec) {
+            $lines = [...$lines, ...$this->coverage($entry)];
+        }
 
         $body = trim($entry->body);
 
@@ -201,6 +208,38 @@ final class KnowledgeLens
             fn (array $match): string => $this->line($match['entry']),
             array_slice($scored, 0, $limit),
         );
+    }
+
+    /**
+     * Where a spec lives: the items bound to it, through its `about` list or
+     * a #[\EtruscanSpec] in the code, and the test files tagged with its id.
+     *
+     * @return list<string>
+     */
+    private function coverage(KnowledgeEntry $entry): array
+    {
+        $implementedBy = [];
+
+        foreach ($entry->about as $reference) {
+            $item = $this->resolver()->resolve($reference);
+
+            if ($item !== null) {
+                $implementedBy[$item['id']] = true;
+            }
+        }
+
+        foreach ($this->inventoryIndex->read(EtruscanConfig::vaultPath())['items'] ?? [] as $item) {
+            if (in_array($entry->id, $item['specs'], true)) {
+                $implementedBy[$item['id']] = true;
+            }
+        }
+
+        $tests = ($this->specTestIndex)()[$entry->id] ?? [];
+
+        return [
+            'implemented by: '.($implementedBy === [] ? 'nothing bound yet' : implode(', ', array_slice(array_keys($implementedBy), 0, self::ABOUT_LIMIT))),
+            'tested in: '.($tests === [] ? 'no test is tagged ->group(\''.$entry->id.'\') yet' : implode(', ', array_slice($tests, 0, self::ABOUT_LIMIT))),
+        ];
     }
 
     private function line(KnowledgeEntry $entry): string

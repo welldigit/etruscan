@@ -19,6 +19,7 @@ use WellDigit\Etruscan\Commands\EtruscanVerifyCommand;
 use WellDigit\Etruscan\Mcp\EtruscanMcpServer;
 use WellDigit\Etruscan\Mcp\Tools\LookupNode;
 use WellDigit\Etruscan\Mcp\Tools\MapOverview;
+use WellDigit\Etruscan\Mcp\Tools\RecordFinding;
 use WellDigit\Etruscan\Mcp\Tools\SearchMap;
 use WellDigit\Etruscan\Mcp\Tools\TraceNode;
 use WellDigit\Etruscan\Services\ReferenceIndex;
@@ -86,6 +87,7 @@ final class EtruscanServiceProvider extends PackageServiceProvider
             SearchMap::class,
             LookupNode::class,
             TraceNode::class,
+            RecordFinding::class,
         ])));
     }
 }

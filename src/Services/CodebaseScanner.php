@@ -165,6 +165,7 @@ final class CodebaseScanner
             kind: $classFact['declaration'],
             surfaceHash: substr(hash('sha256', implode("\n", $classFact['surface'])), 0, 12),
             bodyHash: substr(hash('sha256', $source), 0, 12),
+            specs: array_values(array_unique($classFact['specs'])),
         );
     }
 }

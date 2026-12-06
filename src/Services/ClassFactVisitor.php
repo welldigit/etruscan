@@ -6,6 +6,7 @@ namespace WellDigit\Etruscan\Services;
 
 use PhpParser\Node;
 use PhpParser\Node\Attribute;
+use PhpParser\Node\AttributeGroup;
 use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\Instanceof_;
 use PhpParser\Node\Expr\New_;
@@ -31,10 +32,11 @@ use PhpParser\Node\Stmt\TraitUseAdaptation;
 use PhpParser\Node\UnionType;
 use PhpParser\NodeVisitorAbstract;
 use PhpParser\PrettyPrinter\Standard;
+use WellDigit\Etruscan\Attributes\EtruscanSpec;
 use WellDigit\Etruscan\Payloads\ReferenceEvidence;
 
 /**
- * @phpstan-type ClassFact array{fqcn: string, declaration: string, start: int, end: int, surface: list<string>, extends: string|null, attributes: list<array{fqcn: string, args: list<string>}>, evidence: list<ReferenceEvidence>}
+ * @phpstan-type ClassFact array{fqcn: string, declaration: string, start: int, end: int, surface: list<string>, specs: list<string>, extends: string|null, attributes: list<array{fqcn: string, args: list<string>}>, evidence: list<ReferenceEvidence>}
  */
 #[\EtruscanNode('class-fact-visitor')]
 #[\EtruscanLayer('visitor')]
@@ -67,6 +69,10 @@ final class ClassFactVisitor extends NodeVisitorAbstract
 
         if ($node instanceof ClassMethod && $index !== null && ($node->isPublic() || $this->classes[$index]['declaration'] === 'interface')) {
             $this->classes[$index]['surface'][] = $this->signature($node);
+        }
+
+        if ($node instanceof ClassMethod && $index !== null) {
+            $this->classes[$index]['specs'] = [...$this->classes[$index]['specs'], ...$this->specIds($node->attrGroups)];
         }
 
         if ($node instanceof Name && $index !== null) {
@@ -152,6 +158,7 @@ final class ClassFactVisitor extends NodeVisitorAbstract
             'start' => $node->getStartFilePos(),
             'end' => $node->getEndFilePos(),
             'surface' => [$this->header($node)],
+            'specs' => $this->specIds($node->attrGroups),
             'declaration' => match (true) {
                 $node instanceof Interface_ => 'interface',
                 $node instanceof Trait_ => 'trait',
@@ -222,6 +229,30 @@ final class ClassFactVisitor extends NodeVisitorAbstract
         }
 
         return $name->toString();
+    }
+
+    /**
+     * The spec ids named by #[\EtruscanSpec] (or its namespaced twin) in
+     * these attribute groups.
+     *
+     * @param  array<AttributeGroup>  $attrGroups
+     * @return list<string>
+     */
+    private function specIds(array $attrGroups): array
+    {
+        $ids = [];
+
+        foreach ($attrGroups as $group) {
+            foreach ($group->attrs as $attribute) {
+                $name = ltrim($this->resolveName($attribute->name), '\\');
+
+                if (strcasecmp($name, 'EtruscanSpec') === 0 || strcasecmp($name, EtruscanSpec::class) === 0) {
+                    $ids = [...$ids, ...$this->extractStringArgs($attribute)];
+                }
+            }
+        }
+
+        return $ids;
     }
 
     /**

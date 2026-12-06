@@ -183,6 +183,10 @@ Refunds are capped at the captured amount, never the authorised one.
 
 **Through the map tools.** `lookup-node` takes a knowledge id and serves the entry with its freshness; node and inventory cards list the knowledge about the class (`id · type · title · provenance · freshness`), and `search-map` matches entry ids, titles and bodies. Every served entry ends with a trust line, for example `Trust: refund-cap · human · drifted — the code it describes changed since a person last checked it: verify in source.` Knowledge adds nothing to `map.md` and nothing to a reply that does not ask for it.
 
+**Specs, code and tests.** A spec is bound to code through its `about` list or a `#[\EtruscanSpec('refund-cap')]` on the class or method that implements it (repeatable, several ids allowed). Its tests are the ones already tagged with its id: Pest `->group('refund-cap')`, PHPUnit `#[Group('refund-cap')]` or `@group refund-cap`, found in `tests_path`. `lookup-node` on a spec lists what implements it and where it is tested, and `etruscan:check` warns about an active spec with no bound code or no tagged test, and about a `#[\EtruscanSpec]` id that names no spec. The tag says a test exists, not that it passes; your test run says that.
+
+**Findings from agents.** The `record-finding` tool lets an agent save what it learned the hard way (a trap, a constraint the code does not explain) as `knowledge/findings/<id>.md`, bound to the classes it is about and marked `agent-proposed`. It arrives in your diff like any other file; `etruscan:approve` accepts it. The `etruscan-knowledge` skill tells agents when to read knowledge, how far to trust it and when to record a finding. `etruscan:usage` lists knowledge no agent looked up in the window, as candidates to prune, merge or retitle.
+
 ## Identity and axes
 
 `#[\EtruscanNode('alias')]` marks a class as a node — that part is fixed. The **alias is the permanent name** of a node: it keys the file, the wikilinks, and the human notes. Every other dimension is an **axis**, a lens you can reshape at any time. Swap the whole taxonomy and regenerate: the graph reorganizes around the same stable nodes without losing a note, a link, or a human's words.
@@ -214,14 +218,14 @@ php artisan vendor:publish --tag=etruscan-config
 
 ### Install the agent skills into Laravel Boost
 
-Etruscan's two skills (`etruscan-annotate`, `etruscan-navigate`) and its guideline live in the package and are discovered by [Laravel Boost](https://github.com/laravel/boost) automatically — pull them into your agent config with one command:
+Etruscan's skills (`etruscan-annotate`, `etruscan-navigate`, `etruscan-knowledge`) and its guideline live in the package and are discovered by [Laravel Boost](https://github.com/laravel/boost) automatically — pull them into your agent config with one command:
 
 ```bash
 php artisan boost:install     # first-time Boost setup — sets up Boost and picks up Etruscan
 php artisan boost:update      # already using Boost? just refresh to pick up Etruscan
 ```
 
-Confirm they landed with `php artisan boost:list-skills` — you should see `etruscan-annotate` and `etruscan-navigate` sourced from `welldigit/etruscan`.
+Confirm they landed with `php artisan boost:list-skills` — you should see `etruscan-annotate`, `etruscan-navigate` and `etruscan-knowledge` sourced from `welldigit/etruscan`.
 
 No Boost, or want the skills without the Composer package at all? Pull them straight from GitHub:
 
@@ -238,7 +242,7 @@ Claude Code loads the same two skills, plus the MCP server, as a plugin:
 /plugin install etruscan@welldigit
 ```
 
-That registers `etruscan-navigate` and `etruscan-annotate`, and connects the map
+That registers `etruscan-navigate`, `etruscan-annotate` and `etruscan-knowledge`, and connects the map
 tools by running `php artisan etruscan:mcp` in your project — no `.mcp.json` to
 write. Pair it with `etruscan:export` and an `@.etruscan/map.md` line in
 CLAUDE.md, and an agent opens every session already knowing the shape of the
@@ -323,6 +327,7 @@ php artisan etruscan:export --stdout              # print it instead of writing
 | `vault_path`       | `ETRUSCAN_VAULT`                             | `'.etruscan'`    | Output vault directory (hidden by default), resolved against the app root unless already absolute           |
 | `manifest_path`    | `ETRUSCAN_MANIFEST`                          | `'etruscan.php'` | The optional inventory manifest (rules, items, landmarks, kinds), resolved against the app root             |
 | `knowledge_path`   | `ETRUSCAN_KNOWLEDGE`                         | `'knowledge'`    | Folder of knowledge entries (specs, decisions, findings, notes, rules, terms), resolved against the app root |
+| `tests_path`       | `ETRUSCAN_TESTS`                             | `'tests'`        | Where tests tagged with a spec id (`->group('id')`, `#[Group('id')]`, `@group id`) are looked up |
 | `orientation_budget` | `ETRUSCAN_ORIENTATION_BUDGET`              | `1500`           | Token cap for `map.md`; over it, descriptions are clipped, then landmark lines capped per group. `0` turns the cap off |
 | `group_by`         | `ETRUSCAN_GROUP_BY`                          | `null` (flat)    | Axis key(s) for subfolder grouping; comma-separated list or array nests folders in order                    |
 | `generated_marker` | —                                            | `generated_by`   | Frontmatter key marking generated notes                                                                     |

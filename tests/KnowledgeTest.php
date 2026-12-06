@@ -7,7 +7,9 @@ use Laravel\Mcp\Request;
 use WellDigit\Etruscan\Enums\Provenance;
 use WellDigit\Etruscan\Mcp\Services\KnowledgeLens;
 use WellDigit\Etruscan\Mcp\Tools\LookupNode;
+use WellDigit\Etruscan\Mcp\Tools\RecordFinding;
 use WellDigit\Etruscan\Mcp\Tools\SearchMap;
+use WellDigit\Etruscan\Services\CodebaseScanner;
 use WellDigit\Etruscan\Services\FrontmatterParser;
 use WellDigit\Etruscan\Services\KnowledgeBase;
 use WellDigit\Etruscan\Services\KnowledgeWriter;
@@ -65,6 +67,7 @@ beforeEach(function () {
     config()->set('etruscan.vault_path', $this->vaultPath);
     config()->set('etruscan.manifest_path', $this->fixtureDirectory.'/missing-etruscan.php');
     config()->set('etruscan.knowledge_path', $this->knowledgePath);
+    config()->set('etruscan.tests_path', $this->knowledgePath.'-tests');
     config()->set('etruscan.vocabulary', []);
 });
 
@@ -72,6 +75,7 @@ afterEach(function () {
     File::deleteDirectory($this->fixtureDirectory);
     File::deleteDirectory($this->vaultPath);
     File::deleteDirectory($this->knowledgePath);
+    File::deleteDirectory($this->knowledgePath.'-tests');
 });
 
 test('etruscan:new scaffolds an entry bound to items, and refuses a duplicate id or an unknown type', function () {
@@ -128,7 +132,7 @@ test('every type scaffolds with its own prompt', function (string $type, string 
 ]);
 
 test('generation stamps missing witnesses and never moves an existing one', function () {
-    knowledgeEntry($this->knowledgePath.'/specs/cap.md', "id: cap\ntype: spec\ntitle: Refunds are capped\nabout:\n  - refunds\n  - Ledger");
+    knowledgeEntry($this->knowledgePath.'/decisions/cap.md', "id: cap\ntype: decision\ntitle: Refunds are capped\nabout:\n  - refunds\n  - Ledger");
 
     $this->artisan('etruscan:check')->expectsOutputToContain('has no witness yet for refunds, Ledger');
 
@@ -324,4 +328,146 @@ test('an item card caps the knowledge it lists', function () {
 
     expect((string) app(LookupNode::class)->handle(new Request(['alias' => 'Ledger']))->content())
         ->toContain('Showing '.KnowledgeLens::ABOUT_LIMIT.' of '.(KnowledgeLens::ABOUT_LIMIT + 2).' knowledge entries');
+});
+
+function specFixtures(string $sourceDirectory, string $testsDirectory): void
+{
+    File::put($sourceDirectory.'/Policy.php', <<<'PHP'
+        <?php
+
+        namespace Fixture\Knowledge;
+
+        use WellDigit\Etruscan\Attributes\EtruscanSpec;
+
+        #[\EtruscanSpec('cap')]
+        final class Policy
+        {
+            #[EtruscanSpec('cap', 'ghost')]
+            public function allow(): bool
+            {
+                return true;
+            }
+        }
+        PHP);
+
+    File::ensureDirectoryExists($testsDirectory.'/Feature');
+    File::put($testsDirectory.'/Feature/RefundTest.php', <<<'PHP'
+        <?php
+
+        test('a refund above the charge is refused', fn () => true)->group('cap', 'billing');
+        PHP);
+    File::put($testsDirectory.'/Feature/LegacyTest.php', <<<'PHP'
+        <?php
+
+        use PHPUnit\Framework\Attributes\Group;
+
+        final class LegacyTest
+        {
+            #[Group('legacy-cap')]
+            public function testIt(): void {}
+
+            /** @group annotated-cap */
+            public function testOld(): void {}
+        }
+        PHP);
+}
+
+test('the scanner reads spec ids from class and method attributes, in either spelling', function () {
+    specFixtures($this->fixtureDirectory, $this->knowledgePath.'-tests');
+
+    $specs = [];
+
+    foreach (app(CodebaseScanner::class)([$this->fixtureDirectory]) as $class) {
+        $specs[$class->fqcn] = $class->specs;
+    }
+
+    expect($specs['Fixture\Knowledge\Policy'])->toBe(['cap', 'ghost'])
+        ->and($specs['Fixture\Knowledge\Ledger'])->toBe([])
+        ->and((new EtruscanSpec('a', 'b'))->ids)->toBe(['a', 'b'])
+        ->and((new WellDigit\Etruscan\Attributes\EtruscanSpec('c'))->ids)->toBe(['c']);
+});
+
+test('check reports active specs with no bound code or no tagged test, and spec ids that name nothing', function () {
+    knowledgeEntry($this->knowledgePath.'/specs/cap.md', "id: cap\ntype: spec\ntitle: Refunds are capped");
+    knowledgeEntry($this->knowledgePath.'/specs/later.md', "id: later\ntype: spec\ntitle: Not yet\nstatus: draft");
+
+    $this->artisan('etruscan:check')
+        ->expectsOutputToContain('Spec [cap] is not bound to any code')
+        ->expectsOutputToContain("Spec [cap] has no tests: tag one with ->group('cap')")
+        ->doesntExpectOutputToContain('Spec [later]')
+        ->assertSuccessful();
+
+    specFixtures($this->fixtureDirectory, $this->knowledgePath.'-tests');
+
+    $this->artisan('etruscan:check')
+        ->doesntExpectOutputToContain('Spec [cap]')
+        ->expectsOutputToContain("Fixture\Knowledge\Policy declares #[\EtruscanSpec('ghost')], but no spec with that id is in the knowledge folder.")
+        ->assertSuccessful();
+});
+
+test('lookup-node shows what implements a spec and which tests are tagged with it', function () {
+    knowledgeEntry($this->knowledgePath.'/specs/cap.md', "id: cap\ntype: spec\ntitle: Refunds are capped\nabout: [refunds]");
+    knowledgeEntry($this->knowledgePath.'/specs/legacy-cap.md', "id: legacy-cap\ntype: spec\ntitle: Legacy cap");
+    knowledgeEntry($this->knowledgePath.'/specs/lonely.md', "id: lonely\ntype: spec\ntitle: Lonely");
+    specFixtures($this->fixtureDirectory, $this->knowledgePath.'-tests');
+
+    $this->artisan('etruscan:generate')->assertSuccessful();
+
+    $lookup = fn (string $id): string => (string) app(LookupNode::class)->handle(new Request(['alias' => $id]))->content();
+
+    expect($lookup('cap'))->toContain('implemented by: class:Fixture\Knowledge\Refunds, class:Fixture\Knowledge\Policy')
+        ->toContain('tested in: ')
+        ->toContain('Feature/RefundTest.php')
+        ->and($lookup('legacy-cap'))->toContain('Feature/LegacyTest.php')
+        ->and($lookup('lonely'))->toContain('implemented by: nothing bound yet')
+        ->toContain("tested in: no test is tagged ->group('lonely') yet");
+});
+
+test('record-finding saves an agent-proposed finding that the map tools then serve with a warning', function () {
+    $this->artisan('etruscan:generate')->assertSuccessful();
+
+    $tool = app(RecordFinding::class);
+    $text = (string) $tool->handle(new Request([
+        'title' => 'Ledger posts refunds twice when retried',
+        'body' => 'The retry wraps post() without an idempotency key; guard it before adding retries.',
+        'about' => ['Ledger', 'Fixture\Knowledge\Nope', ''],
+    ]))->content();
+
+    expect($text)->toContain('Recorded finding [ledger-posts-refunds-twice-when-retried]')
+        ->toContain('etruscan:approve ledger-posts-refunds-twice-when-retried')
+        ->toContain('Not in the inventory: Fixture\Knowledge\Nope');
+
+    $entry = app(KnowledgeBase::class)()['ledger-posts-refunds-twice-when-retried'];
+
+    expect($entry->provenance)->toBe(Provenance::AgentProposed)
+        ->and($entry->about)->toBe(['Ledger', 'Fixture\Knowledge\Nope'])
+        ->and((string) app(LookupNode::class)->handle(new Request(['alias' => 'Ledger']))->content())
+        ->toContain('- ledger-posts-refunds-twice-when-retried · finding · Ledger posts refunds twice when retried · agent-proposed');
+
+    $error = fn (array $input): string => (string) $tool->handle(new Request($input))->content();
+
+    expect($error(['title' => 'Ledger posts refunds twice when retried', 'body' => 'Again.']))->toContain('already exists')
+        ->and($error(['title' => '', 'body' => 'x']))->toContain('a title and a body')
+        ->and($error(['title' => '???', 'body' => 'x']))->toContain('with words in it')
+        ->and($error(['title' => 'Long', 'body' => str_repeat('x', RecordFinding::BODY_LIMIT + 1)]))->toContain('Keep the title within')
+        ->and((string) $tool->handle(new Request(['title' => 'No classes', 'body' => 'Fine.']))->content())->not->toContain('Not in the inventory');
+});
+
+test('etruscan:usage lists knowledge no agent looked up as pruning candidates', function () {
+    knowledgeEntry($this->knowledgePath.'/a.md', "id: read-often\ntype: term\ntitle: Read often");
+    knowledgeEntry($this->knowledgePath.'/b.md', "id: never-read\ntype: term\ntitle: Never read");
+
+    $this->artisan('etruscan:generate')->assertSuccessful();
+    $this->artisan('etruscan:usage')->doesntExpectOutputToContain('Knowledge no agent looked up');
+
+    app(LookupNode::class)->handle(new Request(['alias' => 'read-often']));
+
+    $this->artisan('etruscan:usage')
+        ->expectsOutputToContain('Knowledge no agent looked up (1)')
+        ->expectsOutputToContain('never-read')
+        ->assertSuccessful();
+
+    $this->artisan('etruscan:usage', ['--days' => 1, '--json' => true])
+        ->expectsOutputToContain('"unconsulted_knowledge"')
+        ->assertSuccessful();
 });

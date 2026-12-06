@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\File;
 
 /**
- * The same two skills ship twice: Laravel Boost discovers them under
+ * The same skills ship twice: Laravel Boost discovers them under
  * `resources/boost/skills/`, Claude Code requires them under the plugin's
  * `skills/`. Neither path is negotiable, so the duplication cannot be designed
  * away — only policed, which is how this package handles every rule it cannot
@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\File;
  * reads routing fields Boost does not (when_to_use, allowed-tools) — routing is
  * legitimately platform-specific, behaviour is not.
  */
-const SKILL_NAMES = ['etruscan-navigate', 'etruscan-annotate'];
+const SKILL_NAMES = ['etruscan-navigate', 'etruscan-annotate', 'etruscan-knowledge'];
 
 function skillBody(string $path): string
 {

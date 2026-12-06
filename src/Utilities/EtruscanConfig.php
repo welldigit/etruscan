@@ -58,6 +58,15 @@ final class EtruscanConfig
     }
 
     /**
+     * Absolute path to the tests folder, `tests/` at the app root unless
+     * configured: where spec ids are looked up as test groups.
+     */
+    public static function testsPath(): string
+    {
+        return AbsolutePathResolver::resolve(self::string('tests_path', 'tests'));
+    }
+
+    /**
      * Token budget for the orientation index (map.md), the one Etruscan file
      * loaded into every session. Zero or less switches the cap off.
      */
