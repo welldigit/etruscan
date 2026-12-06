@@ -53,10 +53,11 @@ final class EtruscanCheckCommand extends Command
         $scannedClasses = $codebaseScanner($scannedFolders);
 
         $findings = [
+            ...$codebaseScanner->manifestFindings,
             ...$duplicateAliasChecker($scannedClasses),
             ...$unresolvedAttributeChecker($scannedClasses),
             ...$vocabularyChecker($scannedClasses, $vocabulary),
-            ...$digestStalenessChecker($vaultPath),
+            ...$digestStalenessChecker($vaultPath, $scannedClasses),
         ];
 
         foreach ($codebaseScanner->issues as $issue) {

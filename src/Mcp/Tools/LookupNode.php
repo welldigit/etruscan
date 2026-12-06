@@ -16,9 +16,13 @@ use WellDigit\Etruscan\Mcp\Services\ConsultationRecorder;
 use WellDigit\Etruscan\Mcp\Services\MapReader;
 use WellDigit\Etruscan\Mcp\Services\NodeLookup;
 use WellDigit\Etruscan\Payloads\ParsedNote;
+use WellDigit\Etruscan\Services\InventoryIndex;
 use WellDigit\Etruscan\Utilities\EtruscanConfig;
 use WellDigit\Etruscan\Utilities\TextClipper;
 
+/**
+ * @phpstan-import-type InventoryItem from InventoryIndex
+ */
 #[IsReadOnly]
 #[\EtruscanNode('lookup-node')]
 #[\EtruscanLayer('tool')]
@@ -33,12 +37,16 @@ final class LookupNode extends Tool
      */
     private const int MANUAL_LIMIT = 1200;
 
-    protected string $description = 'Returns one node of the codebase map in full: every identity and taxonomy field from its frontmatter, the human-written description, the outbound and inbound dependency aliases, any human notes kept below the generated blocks, and the source file path. Use it once you have an alias — from search-map, map-overview, trace-node, or a wikilink in another note — then open the file at the source path for implementation detail. The description and the dependency lists are never truncated; only a very long human-notes section is clipped, and the reply says so and names the file holding the rest. An unknown alias is not an error: the reply lists the closest aliases on the map, so a near miss is worth retrying before falling back to a file search.';
+    /** Edges listed inline for an inventory item; the rest are paginated by trace-node. */
+    private const int ITEM_EDGE_LIMIT = 20;
+
+    protected string $description = 'Returns one node of the codebase map in full (or, for a class with no note, its inventory card: kind, axes and references): every identity and taxonomy field from its frontmatter, the human-written description, the outbound and inbound dependency aliases, any human notes kept below the generated blocks, and the source file path. Use it once you have an alias — from search-map, map-overview, trace-node, or a wikilink in another note — then open the file at the source path for implementation detail. The description and the dependency lists are never truncated; only a very long human-notes section is clipped, and the reply says so and names the file holding the rest. An unknown alias is not an error: the reply lists the closest aliases on the map, so a near miss is worth retrying before falling back to a file search.';
 
     public function __construct(
         private readonly MapReader $mapReader,
         private readonly NodeLookup $nodeLookup,
         private readonly ConsultationRecorder $consultationRecorder,
+        private readonly InventoryIndex $inventoryIndex,
     ) {}
 
     /**
@@ -48,7 +56,7 @@ final class LookupNode extends Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'alias' => $schema->string()->description('The node alias exactly as the map spells it — kebab-case, e.g. "monitor-create". Matching is exact; use search-map first if you are guessing.')->required(),
+            'alias' => $schema->string()->description('The node alias exactly as the map spells it — kebab-case, e.g. "monitor-create" — or, for any class in the inventory, its FQCN or unique short class name. Matching is exact; use search-map first if you are guessing.')->required(),
         ];
     }
 
@@ -62,11 +70,28 @@ final class LookupNode extends Tool
 
         $notesByAlias = ($this->mapReader)();
 
-        if ($notesByAlias === []) {
+        if ($notesByAlias === [] && $this->inventoryIndex->read(EtruscanConfig::vaultPath()) === null) {
             return Response::error(MapReader::EMPTY_MAP_MESSAGE);
         }
 
         $lookup = ($this->nodeLookup)($notesByAlias, $alias);
+
+        $item = $lookup['note'] === null ? $this->inventoryIndex->find(EtruscanConfig::vaultPath(), $alias) : null;
+
+        if ($item !== null) {
+            $text = $this->renderItem($item)."\n\n".$this->mapReader->freshnessNotice();
+
+            ($this->consultationRecorder)(
+                vaultPath: EtruscanConfig::vaultPath(),
+                type: UsageEventType::Lookup,
+                outcome: UsageOutcome::Hit,
+                subject: $alias,
+                results: 1,
+                servedText: $text,
+            );
+
+            return Response::text($text);
+        }
 
         if ($lookup['note'] === null) {
             $suggestions = $lookup['suggestions'] === []
@@ -103,6 +128,54 @@ final class LookupNode extends Tool
         );
 
         return Response::text($text);
+    }
+
+    /**
+     * An inventory item without a note: the derived facts only. It is
+     * explicit that no human has described the class, so an agent reads
+     * the source rather than inferring intent from a missing description.
+     *
+     * @param  InventoryItem  $item
+     */
+    private function renderItem(array $item): string
+    {
+        $lines = ['# '.$item['id'], 'kind: '.$item['kind']];
+
+        if ($item['alias'] !== null) {
+            $lines[] = 'alias: '.$item['alias'];
+        }
+
+        foreach ($item['axes'] as $key => $values) {
+            $lines[] = $key.': '.implode(', ', $values);
+        }
+
+        $callers = $this->inventoryIndex->referencedBy(EtruscanConfig::vaultPath(), $item['id']);
+
+        foreach (['References' => $item['references'], 'Referenced by' => $callers] as $label => $ids) {
+            if ($ids === []) {
+                continue;
+            }
+
+            $shown = array_slice($ids, 0, self::ITEM_EDGE_LIMIT);
+            $lines[] = '';
+            $lines[] = $label.': '.implode(', ', $shown);
+
+            if (count($shown) < count($ids)) {
+                $lines[] = TruncationNotice::line(
+                    what: strtolower($label).' items',
+                    shown: count($shown),
+                    total: count($ids),
+                    retrieval: 'call trace-node with this class for paginated source evidence',
+                );
+            }
+        }
+
+        $lines[] = '';
+        $lines[] = 'Inventory item with no note: no human has described this class. Read the source for what it does; name it a landmark in etruscan.php if it deserves a note.';
+        $lines[] = '';
+        $lines[] = 'Open the implementation at: '.$item['source'];
+
+        return implode("\n", $lines);
     }
 
     private function render(ParsedNote $parsedNote): string

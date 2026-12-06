@@ -27,11 +27,11 @@ final class NodeSummaryLine
 {
     public const int DESCRIPTION_LIMIT = 140;
 
-    public static function render(ParsedNote $parsedNote): string
+    public static function render(ParsedNote $parsedNote, int $limit = self::DESCRIPTION_LIMIT): string
     {
-        $description = TextClipper::clip(
+        $description = $limit <= 0 ? '' : TextClipper::clip(
             (string) preg_replace('/\s+/', ' ', $parsedNote->description),
-            self::DESCRIPTION_LIMIT,
+            $limit,
         );
 
         $source = $parsedNote->frontmatter[IdentityFrontmatterKey::Source->value] ?? null;

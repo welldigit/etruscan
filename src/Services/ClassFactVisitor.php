@@ -21,8 +21,10 @@ use PhpParser\Node\Stmt\Catch_;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassConst;
 use PhpParser\Node\Stmt\ClassLike;
+use PhpParser\Node\Stmt\Enum_;
 use PhpParser\Node\Stmt\Interface_;
 use PhpParser\Node\Stmt\Property;
+use PhpParser\Node\Stmt\Trait_;
 use PhpParser\Node\Stmt\TraitUse;
 use PhpParser\Node\Stmt\TraitUseAdaptation;
 use PhpParser\Node\UnionType;
@@ -30,7 +32,7 @@ use PhpParser\NodeVisitorAbstract;
 use WellDigit\Etruscan\Payloads\ReferenceEvidence;
 
 /**
- * @phpstan-type ClassFact array{fqcn: string, extends: string|null, attributes: list<array{fqcn: string, args: list<string>}>, evidence: list<ReferenceEvidence>}
+ * @phpstan-type ClassFact array{fqcn: string, declaration: string, extends: string|null, attributes: list<array{fqcn: string, args: list<string>}>, evidence: list<ReferenceEvidence>}
  */
 #[\EtruscanNode('class-fact-visitor')]
 #[\EtruscanLayer('visitor')]
@@ -139,6 +141,12 @@ final class ClassFactVisitor extends NodeVisitorAbstract
 
         $this->classes[] = [
             'fqcn' => $fqcn,
+            'declaration' => match (true) {
+                $node instanceof Interface_ => 'interface',
+                $node instanceof Trait_ => 'trait',
+                $node instanceof Enum_ => 'enum',
+                default => 'class',
+            },
             'extends' => $node instanceof Class_ && $node->extends instanceof Name
                 ? $this->resolveName($node->extends)
                 : null,

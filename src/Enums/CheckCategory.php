@@ -16,4 +16,5 @@ enum CheckCategory: string
     case StaleMap = 'stale-map';
     case ScanIncomplete = 'scan-incomplete';
     case StaleDigest = 'stale-digest';
+    case Manifest = 'manifest';
 }

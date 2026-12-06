@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Log;
 use PhpParser\Error;
 use PhpParser\ParserFactory;
 use Symfony\Component\Finder\Finder;
+use WellDigit\Etruscan\Payloads\CheckFinding;
 use WellDigit\Etruscan\Payloads\ScannedClass;
 
 /**
@@ -24,9 +25,17 @@ final class CodebaseScanner
     /** @var array<string, string> Hashes of the exact file contents parsed. */
     public array $sourceHashes = [];
 
+    /** @var list<CheckFinding> Manifest problems from the most recent scan — classification, not evidence. */
+    public array $manifestFindings = [];
+
+    /** Content hash of the manifest the most recent scan was classified with, or 'none'. */
+    public string $manifestHash = 'none';
+
     public function __construct(
         private readonly AxisAttributeReader $axisAttributeReader,
         private readonly ClassFactCollector $classFactCollector,
+        private readonly ManifestLoader $manifestLoader,
+        private readonly InventoryClassifier $inventoryClassifier,
     ) {}
 
     /**
@@ -37,6 +46,8 @@ final class CodebaseScanner
     {
         $this->issues = [];
         $this->sourceHashes = [];
+        $this->manifestFindings = [];
+        $this->manifestHash = 'none';
 
         foreach ($roots as $root) {
             if (! is_dir($root)) {
@@ -92,7 +103,26 @@ final class CodebaseScanner
             }
         }
 
-        return $scannedClasses;
+        return $this->classify($scannedClasses);
+    }
+
+    /**
+     * Every scanned class becomes an inventory item: its kind resolved, and
+     * the manifest's axes and landmarks applied on top of what its own
+     * attributes say.
+     *
+     * @param  list<ScannedClass>  $scannedClasses
+     * @return list<ScannedClass>
+     */
+    private function classify(array $scannedClasses): array
+    {
+        $manifest = ($this->manifestLoader)();
+        $classified = ($this->inventoryClassifier)($scannedClasses, $manifest);
+
+        $this->manifestFindings = $this->inventoryClassifier->findings;
+        $this->manifestHash = $manifest->hash;
+
+        return $classified;
     }
 
     /**
@@ -130,6 +160,8 @@ final class CodebaseScanner
             alias: $alias,
             extendsFqcn: $classFact['extends'],
             evidence: $classFact['evidence'],
+            declaration: $classFact['declaration'],
+            kind: $classFact['declaration'],
         );
     }
 }

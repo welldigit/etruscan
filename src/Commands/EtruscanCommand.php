@@ -13,6 +13,7 @@ use WellDigit\Etruscan\Exceptions\InvalidGroupingValueException;
 use WellDigit\Etruscan\Exceptions\ReservedAxisKeyException;
 use WellDigit\Etruscan\Payloads\NoteContent;
 use WellDigit\Etruscan\Services\CodebaseScanner;
+use WellDigit\Etruscan\Services\InventoryIndex;
 use WellDigit\Etruscan\Services\MapDigestRenderer;
 use WellDigit\Etruscan\Services\NodeGraphBuilder;
 use WellDigit\Etruscan\Services\NotePathResolver;
@@ -44,6 +45,7 @@ final class EtruscanCommand extends Command
         UnresolvedAttributeChecker $unresolvedAttributeChecker,
         VaultReader $vaultReader,
         MapDigestRenderer $mapDigestRenderer,
+        InventoryIndex $inventoryIndex,
     ): int {
         $scannedFolders = EtruscanConfig::scannedFolders();
 
@@ -73,7 +75,7 @@ final class EtruscanCommand extends Command
             $this->warn($issue);
         }
 
-        foreach ($unresolvedAttributeChecker($scannedClasses) as $finding) {
+        foreach ([...$codebaseScanner->manifestFindings, ...$unresolvedAttributeChecker($scannedClasses)] as $finding) {
             $this->warn($finding->message);
         }
 
@@ -133,7 +135,10 @@ final class EtruscanCommand extends Command
             $codebaseScanner->sourceHashes,
             $codebaseScanner->issues,
             $summary['orphaned'],
+            $codebaseScanner->manifestHash,
         );
+
+        $inventoryIndex->write($vaultPath, $scannedClasses);
 
         $this->info(sprintf(
             'Projected %d node(s) into %s: %d written, %d stale note(s) removed',
@@ -142,6 +147,8 @@ final class EtruscanCommand extends Command
             $summary['written'],
             $summary['removed'],
         ));
+
+        $this->info(sprintf('Inventoried %d item(s) into .reports/%s', count($scannedClasses), InventoryIndex::FILE_NAME));
 
         // The exported index is the one file meant to be committed and imported
         // into CLAUDE.md; left alone it silently falls behind every regeneration.
@@ -154,6 +161,7 @@ final class EtruscanCommand extends Command
                 $vaultReader($vaultPath, $markerKey),
                 EtruscanConfig::exportAxis(),
                 $markerKey,
+                $scannedClasses,
             ), 0666 & ~umask());
 
             $this->info('Refreshed the exported index '.DigestPathResolver::FILE_NAME);

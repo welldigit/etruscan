@@ -108,6 +108,48 @@ This repository ships its own vault: [`.etruscan/`](.etruscan) is Etruscan's map
 
 With [Laravel Boost](https://github.com/laravel/boost), the `etruscan-navigate` skill encodes 1–4, `etruscan-annotate` encodes 5, and the core guideline keeps regeneration part of your normal working loop. When the map tools are connected — automatically under Boost, through Etruscan's own server otherwise — prefer them over raw file reads: one call each, measured so the team can improve the map (see below).
 
+## The Code Inventory and the manifest
+
+Annotating is optional. Every named class, interface, trait and enum in the scanned roots is an **inventory item**, whether or not anyone marked it: `etruscan:generate` writes them all to `{vault}/.reports/inventory.json` (machine-local, like the reference index) with a typed ID such as `class:App\Models\Invoice`, a **kind**, its axes, its alias if it has one, its source path and the items it references.
+
+The kind is what the class is in Laravel — `model`, `controller`, `form-request`, `resource`, `job`, `event`, `listener`, `policy`, `middleware`, `command`, `provider`, `mailable`, `notification`, `livewire`, `view-component`, `cast`, `scope`, `validation-rule`, `factory`, `seeder`, `action`, `exception` — resolved statically from the parent chain (through your own base classes), interfaces, traits, namespace and name. Anything else is `class`, `interface`, `trait` or `enum`.
+
+Notes are still written only for **landmarks**: the classes worth a human sentence. A landmark is any class carrying `#[\EtruscanNode('alias')]`, or one named in the manifest.
+
+The **manifest** is an optional `etruscan.php` at the app root that classifies the code without touching it:
+
+```php
+<?php
+
+return [
+    // FQCN pattern => axes. `*` matches within one namespace segment, `**` across segments.
+    'rules' => [
+        'App\Domain\Billing\**' => ['domain' => 'billing'],
+        'App\Domain\Monitor\**' => ['domain' => 'monitor'],
+        '**\Actions\*'           => ['layer' => 'action'],
+    ],
+
+    // One class, overriding the rules.
+    'items' => [
+        'App\Support\LegacyBilling' => ['domain' => 'billing', 'layer' => 'service'],
+    ],
+
+    // alias => FQCN: these classes get a note, exactly as if they carried #[\EtruscanNode].
+    'landmarks' => [
+        'plan-limit-guard' => 'App\Domain\Billing\EnforcePlanLimit',
+    ],
+
+    // Your own base types => kind, checked before the built-in ones.
+    'kinds' => [
+        'App\Support\Handler' => 'handler',
+    ],
+];
+```
+
+For each axis the most specific matching rule wins over a broader one, an `items` entry wins over rules, and an attribute on the class wins over everything — code that speaks about itself has the last word. `etruscan:check` reports landmarks that point at a class the scan did not find (an error: usually a rename), and items or rules that match nothing (warnings). Editing the manifest marks the map stale until you regenerate.
+
+With the map tools, `lookup-node` takes an FQCN or a unique short class name and answers with the item's inventory card when it has no note, and `search-map` lists matching inventory classes beside the notes it finds.
+
 ## Identity and axes
 
 `#[\EtruscanNode('alias')]` marks a class as a node — that part is fixed. The **alias is the permanent name** of a node: it keys the file, the wikilinks, and the human notes. Every other dimension is an **axis**, a lens you can reshape at any time. Swap the whole taxonomy and regenerate: the graph reorganizes around the same stable nodes without losing a note, a link, or a human's words.
@@ -242,6 +284,8 @@ php artisan etruscan:export --stdout              # print it instead of writing
 | ------------------ | -------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------- |
 | `scanned_folders`  | `ETRUSCAN_SCANNED_FOLDERS` (comma-separated) | `null` (whichever of `app`, `src` exist) | Folders scanned, resolved against the app root unless already absolute; an explicit list is strict — a missing entry is reported and marks the scan incomplete |
 | `vault_path`       | `ETRUSCAN_VAULT`                             | `'.etruscan'`    | Output vault directory (hidden by default), resolved against the app root unless already absolute           |
+| `manifest_path`    | `ETRUSCAN_MANIFEST`                          | `'etruscan.php'` | The optional inventory manifest (rules, items, landmarks, kinds), resolved against the app root             |
+| `orientation_budget` | `ETRUSCAN_ORIENTATION_BUDGET`              | `1500`           | Token cap for `map.md`; over it, descriptions are clipped, then landmark lines capped per group. `0` turns the cap off |
 | `group_by`         | `ETRUSCAN_GROUP_BY`                          | `null` (flat)    | Axis key(s) for subfolder grouping; comma-separated list or array nests folders in order                    |
 | `generated_marker` | —                                            | `generated_by`   | Frontmatter key marking generated notes                                                                     |
 | `generated_value`  | —                                            | `etruscan`       | Value stamped under the marker key                                                                          |
@@ -306,9 +350,12 @@ php artisan etruscan:export --stdout    # print it instead
 php artisan etruscan:export --output=docs/map.md
 ```
 
-`etruscan:export` writes one markdown file: every node as a single line — alias,
-source path, and its description clipped to 140 characters — grouped by your
-`group_by` axis. Its size grows with the number of nodes: use it for orientation, and measure its context cost on your project.
+`etruscan:export` writes one markdown file: an inventory summary (item count,
+kinds, domains), then every landmark as a single line — alias, source path, and
+its description clipped to 140 characters — grouped by your `group_by` axis. It is
+capped by `orientation_budget` (1,500 tokens by default): over it, descriptions are
+shortened, then left out, then landmark lines are capped per group, and the file
+says what was cut. The map tools serve the rest on demand.
 
 Once `{vault}/map.md` exists, every `etruscan:generate` refreshes it, so the
 committed index moves with the notes. An export written elsewhere with `--output`

@@ -27,6 +27,25 @@ return [
     'vault_path' => env('ETRUSCAN_VAULT', '.etruscan'),
 
     /*
+    | The inventory manifest: a PHP file returning rules (FQCN pattern =>
+    | axes), items (FQCN => axes), landmarks (alias => FQCN) and kinds (base
+    | type => kind). It classifies the code without attributes on every class.
+    | Optional — without it every class is still inventoried. Relative paths
+    | resolve against the application root.
+    */
+
+    'manifest_path' => env('ETRUSCAN_MANIFEST', 'etruscan.php'),
+
+    /*
+    | Token budget for the orientation index (map.md), the file imported into
+    | CLAUDE.md and loaded into every session. When the full index would cost
+    | more, descriptions are shortened, then landmark lines are left out, and
+    | the file says so. 0 switches the cap off.
+    */
+
+    'orientation_budget' => env('ETRUSCAN_ORIENTATION_BUDGET', 1500),
+
+    /*
     | Axis key(s) used to group notes into subfolders. An axis key is the
     | frontmatter name derived from an axis attribute (EtruscanLayer => layer);
     | bundled keys: layer, domain, context, slice. One key gives
