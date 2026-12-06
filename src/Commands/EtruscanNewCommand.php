@@ -32,8 +32,7 @@ final class EtruscanNewCommand extends Command
 {
     public function handle(KnowledgeBase $knowledgeBase): int
     {
-        $typeArgument = $this->argument('type');
-        $type = is_string($typeArgument) ? KnowledgeType::tryFrom($typeArgument) : null;
+        $type = KnowledgeType::tryFrom($this->argument('type'));
 
         if ($type === null) {
             $this->error('Unknown type; use one of: '.implode(', ', KnowledgeType::values()).'.');
@@ -41,8 +40,7 @@ final class EtruscanNewCommand extends Command
             return self::FAILURE;
         }
 
-        $titleArgument = $this->argument('title');
-        $title = is_string($titleArgument) ? trim($titleArgument) : '';
+        $title = trim($this->argument('title'));
         $idOption = $this->option('id');
         $id = is_string($idOption) && $idOption !== '' ? $idOption : Str::slug($title);
 

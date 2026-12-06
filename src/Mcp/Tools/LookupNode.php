@@ -235,7 +235,7 @@ final class LookupNode extends Tool
             }
         }
 
-        $lines = [...$lines, ...$this->knowledgeSection([$parsedNote->alias])];
+        $lines = [...$lines, ...$this->knowledgeSection($parsedNote->alias === null ? [] : [$parsedNote->alias])];
 
         $source = $parsedNote->frontmatter[IdentityFrontmatterKey::Source->value] ?? null;
 
