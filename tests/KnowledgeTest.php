@@ -501,6 +501,7 @@ test('check fails on a rule violation, and a warning-severity or exempted rule d
 
 test('the baseline accepts today\'s violations, fails new ones and asks to shrink when old ones are fixed', function () {
     ledgerRule($this->knowledgePath.'/rules/ledger.md');
+    $this->artisan('etruscan:generate')->assertSuccessful();
 
     $this->artisan('etruscan:check', ['--baseline' => true])
         ->expectsOutputToContain('Wrote 1 rule violation(s)')
@@ -537,6 +538,7 @@ test('the baseline accepts today\'s violations, fails new ones and asks to shrin
     // Fixing the old violation leaves a stale baseline entry, reported once.
     File::delete($this->fixtureDirectory.'/SubLedger.php');
     File::put($this->fixtureDirectory.'/Ledger.php', "<?php\n\nnamespace Fixture\\Knowledge;\n\nfinal class Ledger {}\n");
+    $this->artisan('etruscan:generate')->assertSuccessful();
 
     $this->artisan('etruscan:check')
         ->expectsOutputToContain('1 baselined rule violation(s) no longer occur')
