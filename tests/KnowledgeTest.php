@@ -13,6 +13,8 @@ use WellDigit\Etruscan\Services\CodebaseScanner;
 use WellDigit\Etruscan\Services\FrontmatterParser;
 use WellDigit\Etruscan\Services\KnowledgeBase;
 use WellDigit\Etruscan\Services\KnowledgeWriter;
+use WellDigit\Etruscan\Services\RuleBaseline;
+use WellDigit\Etruscan\Services\RuleSelector;
 
 function knowledgeSource(string $directory, string $refundBody = 'return $this->rate();', string $refundSignature = 'public function refund(int $cents): int'): void
 {
@@ -470,4 +472,116 @@ test('etruscan:usage lists knowledge no agent looked up as pruning candidates', 
     $this->artisan('etruscan:usage', ['--days' => 1, '--json' => true])
         ->expectsOutputToContain('"unconsulted_knowledge"')
         ->assertSuccessful();
+});
+
+function ledgerRule(string $path, string $extra = ''): void
+{
+    knowledgeEntry($path, "id: ledger-no-refunds\ntype: rule\ntitle: The ledger never calls refunds\nfrom: { class: Fixture\\Knowledge\\Ledger }\nforbid: { class: \"**\\Refunds\" }".$extra, 'The ledger records; it does not decide.');
+}
+
+test('check fails on a rule violation, and a warning-severity or exempted rule does not fail it', function () {
+    ledgerRule($this->knowledgePath.'/rules/ledger.md');
+
+    $this->artisan('etruscan:check')
+        ->expectsOutputToContain('Rule [ledger-no-refunds] The ledger never calls refunds: Fixture\Knowledge\Ledger (class) references Fixture\Knowledge\Refunds (class).')
+        ->assertFailed();
+
+    ledgerRule($this->knowledgePath.'/rules/ledger.md', "\nseverity: warning");
+
+    $this->artisan('etruscan:check')->expectsOutputToContain('Rule [ledger-no-refunds]')->assertSuccessful();
+
+    ledgerRule($this->knowledgePath.'/rules/ledger.md', "\nunless: { kind: [class] }");
+
+    $this->artisan('etruscan:check')->doesntExpectOutputToContain('Rule [ledger-no-refunds]')->assertSuccessful();
+
+    ledgerRule($this->knowledgePath.'/rules/ledger.md', "\nstatus: retired");
+
+    $this->artisan('etruscan:check')->doesntExpectOutputToContain('Rule [ledger-no-refunds]')->assertSuccessful();
+});
+
+test('the baseline accepts today\'s violations, fails new ones and asks to shrink when old ones are fixed', function () {
+    ledgerRule($this->knowledgePath.'/rules/ledger.md');
+    $this->artisan('etruscan:generate')->assertSuccessful();
+
+    $this->artisan('etruscan:check', ['--baseline' => true])
+        ->expectsOutputToContain('Wrote 1 rule violation(s)')
+        ->assertSuccessful();
+
+    expect(json_decode(File::get(RuleBaseline::path()), true))->toBe([
+        'version' => RuleBaseline::VERSION,
+        'violations' => ['ledger-no-refunds|class:Fixture\Knowledge\Ledger|class:Fixture\Knowledge\Refunds'],
+    ]);
+
+    $this->artisan('etruscan:check')
+        ->expectsOutputToContain('1 known rule violation(s) accepted by the baseline')
+        ->doesntExpectOutputToContain('references Fixture')
+        ->assertSuccessful();
+
+    // A second class breaking the rule is new, so it fails.
+    File::put($this->fixtureDirectory.'/SubLedger.php', <<<'PHP'
+        <?php
+
+        namespace Fixture\Knowledge;
+
+        final class SubLedger
+        {
+            public function post(Refunds $refunds): void {}
+        }
+        PHP);
+    ledgerRule($this->knowledgePath.'/rules/ledger.md');
+    File::put($this->knowledgePath.'/rules/ledger.md', str_replace('{ class: Fixture\Knowledge\Ledger }', '{ class: "Fixture\Knowledge\*Ledger" }', File::get($this->knowledgePath.'/rules/ledger.md')));
+
+    $this->artisan('etruscan:check')
+        ->expectsOutputToContain('Fixture\Knowledge\SubLedger (class) references Fixture\Knowledge\Refunds')
+        ->assertFailed();
+
+    // Fixing the old violation leaves a stale baseline entry, reported once.
+    File::delete($this->fixtureDirectory.'/SubLedger.php');
+    File::put($this->fixtureDirectory.'/Ledger.php', "<?php\n\nnamespace Fixture\\Knowledge;\n\nfinal class Ledger {}\n");
+    $this->artisan('etruscan:generate')->assertSuccessful();
+
+    $this->artisan('etruscan:check')
+        ->expectsOutputToContain('1 baselined rule violation(s) no longer occur')
+        ->assertSuccessful();
+
+    File::put(RuleBaseline::path(), '{"version": 99}');
+
+    expect(app(RuleBaseline::class)->read())->toBe([]);
+});
+
+test('a rule without both selectors is reported as malformed', function () {
+    knowledgeEntry($this->knowledgePath.'/rules/bad.md', "id: bad\ntype: rule\ntitle: Bad\nfrom: [controller]");
+
+    $this->artisan('etruscan:check')
+        ->expectsOutputToContain('Rule [bad] needs a from and a forbid selector')
+        ->assertFailed();
+});
+
+test('lookup-node lists the rules a class must follow', function () {
+    ledgerRule($this->knowledgePath.'/rules/ledger.md');
+
+    $this->artisan('etruscan:generate')->assertSuccessful();
+
+    expect((string) app(LookupNode::class)->handle(new Request(['alias' => 'Ledger']))->content())
+        ->toContain('Rules this class must follow')
+        ->toContain('- ledger-no-refunds · The ledger never calls refunds · must not reference: class **\Refunds')
+        ->and((string) app(LookupNode::class)->handle(new Request(['alias' => 'refunds']))->content())
+        ->not->toContain('Rules this class must follow')
+        ->and(app(KnowledgeLens::class)->ruleLines(['Nothing']))->toBe([]);
+});
+
+test('rule selectors match classes, kinds and axes, and reject malformed shapes', function () {
+    $selector = RuleSelector::parse(['Kind' => 'controller', 'domain' => ['billing', 'payments']]);
+
+    expect($selector)->toBe(['kind' => ['controller'], 'domain' => ['billing', 'payments']])
+        ->and(RuleSelector::matches($selector ?? [], 'App\X', 'Controller', ['domain' => ['Payments']]))->toBeTrue()
+        ->and(RuleSelector::matches($selector ?? [], 'App\X', 'controller', ['domain' => ['admin']]))->toBeFalse()
+        ->and(RuleSelector::matches($selector ?? [], 'App\X', 'model', ['domain' => ['billing']]))->toBeFalse()
+        ->and(RuleSelector::describe($selector ?? []))->toBe('kind controller, domain billing|payments')
+        ->and(RuleSelector::parse(['controller']))->toBeNull()
+        ->and(RuleSelector::parse([]))->toBeNull()
+        ->and(RuleSelector::parse('kind'))->toBeNull()
+        ->and(RuleSelector::parse(['kind' => []]))->toBeNull()
+        ->and(RuleSelector::parse(['kind' => [1]]))->toBeNull()
+        ->and(RuleSelector::parse(['kind' => ['a' => 'b']]))->toBeNull();
 });

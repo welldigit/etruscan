@@ -7,10 +7,12 @@ namespace WellDigit\Etruscan\Mcp\Services;
 use WellDigit\Etruscan\Enums\KnowledgeType;
 use WellDigit\Etruscan\Mcp\Tools\TruncationNotice;
 use WellDigit\Etruscan\Payloads\KnowledgeEntry;
+use WellDigit\Etruscan\Payloads\Rule;
 use WellDigit\Etruscan\Services\InventoryIndex;
 use WellDigit\Etruscan\Services\ItemResolver;
 use WellDigit\Etruscan\Services\KnowledgeBase;
 use WellDigit\Etruscan\Services\KnowledgeFreshness;
+use WellDigit\Etruscan\Services\RuleSelector;
 use WellDigit\Etruscan\Services\SpecTestIndex;
 use WellDigit\Etruscan\Utilities\EtruscanConfig;
 use WellDigit\Etruscan\Utilities\SourcePathRelativizer;
@@ -172,6 +174,38 @@ final class KnowledgeLens
         }
 
         return $lines;
+    }
+
+    /**
+     * The active rules that govern the item a reference names, one line
+     * each, so an agent about to change the class sees its constraints.
+     *
+     * @param  list<string>  $references  Every name of the item: alias, id, FQCN.
+     * @return list<string>
+     */
+    public function ruleLines(array $references): array
+    {
+        $item = null;
+
+        foreach ($references as $reference) {
+            $item ??= $this->resolver()->resolve($reference);
+        }
+
+        if ($item === null) {
+            return [];
+        }
+
+        $lines = [];
+
+        foreach ($this->entries() as $entry) {
+            $rule = Rule::fromEntry($entry);
+
+            if ($rule !== null && $rule->governs($item['fqcn'], $item['kind'], $item['axes'])) {
+                $lines[] = sprintf('- %s · %s · must not reference: %s', $rule->id, $rule->title, RuleSelector::describe($rule->forbid));
+            }
+        }
+
+        return array_slice($lines, 0, self::ABOUT_LIMIT);
     }
 
     /**

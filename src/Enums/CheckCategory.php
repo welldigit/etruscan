@@ -18,4 +18,5 @@ enum CheckCategory: string
     case StaleDigest = 'stale-digest';
     case Manifest = 'manifest';
     case Knowledge = 'knowledge';
+    case Rule = 'rule';
 }
