@@ -356,7 +356,7 @@ function specFixtures(string $sourceDirectory, string $testsDirectory): void
 
         test('a refund above the charge is refused', fn () => true)->group('cap', 'billing');
         PHP);
-    File::put($testsDirectory.'/Feature/LegacyTest.php', <<<'PHP'
+    File::put($testsDirectory.'/Feature/LegacyTest.php', <<<'SOURCE'
         <?php
 
         use PHPUnit\Framework\Attributes\Group;
@@ -369,7 +369,7 @@ function specFixtures(string $sourceDirectory, string $testsDirectory): void
             /** @group annotated-cap */
             public function testOld(): void {}
         }
-        PHP);
+        SOURCE);
 }
 
 test('the scanner reads spec ids from class and method attributes, in either spelling', function () {
@@ -383,8 +383,8 @@ test('the scanner reads spec ids from class and method attributes, in either spe
 
     expect($specs['Fixture\Knowledge\Policy'])->toBe(['cap', 'ghost'])
         ->and($specs['Fixture\Knowledge\Ledger'])->toBe([])
-        ->and((new EtruscanSpec('a', 'b'))->ids)->toBe(['a', 'b'])
-        ->and((new WellDigit\Etruscan\Attributes\EtruscanSpec('c'))->ids)->toBe(['c']);
+        ->and(new EtruscanSpec('a', 'b')->ids)->toBe(['a', 'b'])
+        ->and(new WellDigit\Etruscan\Attributes\EtruscanSpec('c')->ids)->toBe(['c']);
 });
 
 test('check reports active specs with no bound code or no tagged test, and spec ids that name nothing', function () {
