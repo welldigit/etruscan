@@ -7,9 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-The first step from "a map of annotated classes" to a **Code Inventory**: every class in the scanned roots is now known to Etruscan, classified without touching the code, and the always-loaded index stays within a token budget.
+Etruscan moves from "a map of annotated classes" to a **Code Inventory** with **Knowledge as Code** bound to it: every class in the scanned roots is known and classified without touching the code; specs, decisions, findings, rules and terms live as reviewed markdown tied to those classes and checked for drift; tests and git history add evidence; and the always-loaded index stays within a token budget.
 
 ### Added
+
+- **Test traces.** `etruscan:generate` writes `{vault}/.reports/traces.json`: for each item, the test files that name the class (a static read of `tests_path`) and, when `coverage_report` (`ETRUSCAN_COVERAGE`) points at a Clover report, its line coverage.
+- **History.** `etruscan:generate` reads the last `history_commits` (default 500, `ETRUSCAN_HISTORY_COMMITS`, 0 to switch off) commits with one `git log` and writes `{vault}/.reports/history.json`: changes, last change, author count (identities are never stored) and the items that usually change with it. Sweeping commits (more than 30 items) are left out of co-change.
+- **Evidence on cards.** `lookup-node` adds the test and history lines to node and inventory cards, each only when its report exists.
+- **`etruscan:hotspots`** lists the most-changed items beside their tests, coverage and bound knowledge: where the next spec or test pays off most.
 
 - **The Code Inventory.** Every named class, interface, trait and enum in the scanned roots becomes an inventory item with a typed ID (`class:App\Models\Invoice`), written on every `etruscan:generate` to `{vault}/.reports/inventory.json`: kind, axes, alias, source path and outbound references. Like the reference index it is machine-local and rebuildable, and its schema uses no PHP-specific shapes.
 - **Kinds.** A resolver names what each class is in Laravel (model, controller, form request, resource, job, event, listener, policy, middleware, command, provider, mailable, notification, Livewire and view components, casts, scopes, validation rules, factories, seeders, actions, exceptions) from its parent chain, interfaces, traits, namespace and name. Ancestry is followed through the app's own base classes. No class is loaded.
@@ -32,7 +37,7 @@ The first step from "a map of annotated classes" to a **Code Inventory**: every 
 ### Changed
 
 - `etruscan:export` scans the configured roots so the index carries the same inventory summary that `etruscan:generate` and `etruscan:check` compute.
-- New configuration keys: `manifest_path`, `knowledge_path`, `tests_path` and `orientation_budget`.
+- New configuration keys: `manifest_path`, `knowledge_path`, `tests_path`, `coverage_report`, `history_commits` and `orientation_budget`.
 
 ## [1.4.0] - 2026-10-05
 
