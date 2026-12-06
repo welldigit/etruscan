@@ -6,6 +6,7 @@ namespace WellDigit\Etruscan\Services;
 
 use PhpParser\Node;
 use PhpParser\Node\Attribute;
+use PhpParser\Node\AttributeGroup;
 use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\Instanceof_;
 use PhpParser\Node\Expr\New_;
@@ -21,16 +22,21 @@ use PhpParser\Node\Stmt\Catch_;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\ClassConst;
 use PhpParser\Node\Stmt\ClassLike;
+use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Enum_;
 use PhpParser\Node\Stmt\Interface_;
 use PhpParser\Node\Stmt\Property;
+use PhpParser\Node\Stmt\Trait_;
 use PhpParser\Node\Stmt\TraitUse;
 use PhpParser\Node\Stmt\TraitUseAdaptation;
 use PhpParser\Node\UnionType;
 use PhpParser\NodeVisitorAbstract;
+use PhpParser\PrettyPrinter\Standard;
+use WellDigit\Etruscan\Attributes\EtruscanSpec;
 use WellDigit\Etruscan\Payloads\ReferenceEvidence;
 
 /**
- * @phpstan-type ClassFact array{fqcn: string, extends: string|null, attributes: list<array{fqcn: string, args: list<string>}>, evidence: list<ReferenceEvidence>}
+ * @phpstan-type ClassFact array{fqcn: string, declaration: string, start: int, end: int, surface: list<string>, specs: list<string>, extends: string|null, attributes: list<array{fqcn: string, args: list<string>}>, evidence: list<ReferenceEvidence>}
  */
 #[\EtruscanNode('class-fact-visitor')]
 #[\EtruscanLayer('visitor')]
@@ -50,6 +56,8 @@ final class ClassFactVisitor extends NodeVisitorAbstract
     /** @var list<int|null> Named class index, or null inside an anonymous class. */
     private array $classStack = [];
 
+    private ?Standard $printer = null;
+
     public function enterNode(Node $node): ?int
     {
         if ($node instanceof ClassLike) {
@@ -58,6 +66,14 @@ final class ClassFactVisitor extends NodeVisitorAbstract
         }
 
         $index = $this->classStack === [] ? null : $this->classStack[array_key_last($this->classStack)];
+
+        if ($node instanceof ClassMethod && $index !== null && ($node->isPublic() || $this->classes[$index]['declaration'] === 'interface')) {
+            $this->classes[$index]['surface'][] = $this->signature($node);
+        }
+
+        if ($node instanceof ClassMethod && $index !== null) {
+            $this->classes[$index]['specs'] = [...$this->classes[$index]['specs'], ...$this->specIds($node->attrGroups)];
+        }
 
         if ($node instanceof Name && $index !== null) {
             $kind = $this->referenceKind($node);
@@ -139,12 +155,63 @@ final class ClassFactVisitor extends NodeVisitorAbstract
 
         $this->classes[] = [
             'fqcn' => $fqcn,
+            'start' => $node->getStartFilePos(),
+            'end' => $node->getEndFilePos(),
+            'surface' => [$this->header($node)],
+            'specs' => $this->specIds($node->attrGroups),
+            'declaration' => match (true) {
+                $node instanceof Interface_ => 'interface',
+                $node instanceof Trait_ => 'trait',
+                $node instanceof Enum_ => 'enum',
+                default => 'class',
+            },
             'extends' => $node instanceof Class_ && $node->extends instanceof Name
                 ? $this->resolveName($node->extends)
                 : null,
             'attributes' => $attributes,
             'evidence' => [],
         ];
+    }
+
+    /**
+     * The declaration line of a class-like: its kind, name, parent and
+     * interfaces — the part of the public surface that is not a method.
+     */
+    private function header(ClassLike $node): string
+    {
+        $names = match (true) {
+            $node instanceof Class_ => [...($node->extends instanceof Name ? [$node->extends] : []), ...$node->implements],
+            $node instanceof Interface_ => $node->extends,
+            $node instanceof Enum_ => $node->implements,
+            default => [],
+        };
+
+        return implode(' ', [
+            $node::class,
+            $node->name?->toString() ?? '',
+            ...array_map($this->resolveName(...), $names),
+        ]);
+    }
+
+    /**
+     * A method as callers see it — modifiers, name, parameters and return
+     * type — printed without its body, so changing the implementation does
+     * not change the surface.
+     */
+    private function signature(ClassMethod $method): string
+    {
+        $bodiless = clone $method;
+        $bodiless->stmts = null;
+        $bodiless->attrGroups = [];
+        $bodiless->setAttribute('comments', []);
+
+        foreach ($bodiless->params as $index => $param) {
+            $param = clone $param;
+            $param->attrGroups = [];
+            $bodiless->params[$index] = $param;
+        }
+
+        return ($this->printer ??= new Standard)->prettyPrint([$bodiless]);
     }
 
     private function resolveName(Name $name): string
@@ -162,6 +229,30 @@ final class ClassFactVisitor extends NodeVisitorAbstract
         }
 
         return $name->toString();
+    }
+
+    /**
+     * The spec ids named by #[\EtruscanSpec] (or its namespaced twin) in
+     * these attribute groups.
+     *
+     * @param  array<AttributeGroup>  $attrGroups
+     * @return list<string>
+     */
+    private function specIds(array $attrGroups): array
+    {
+        $ids = [];
+
+        foreach ($attrGroups as $group) {
+            foreach ($group->attrs as $attribute) {
+                $name = ltrim($this->resolveName($attribute->name), '\\');
+
+                if (strcasecmp($name, 'EtruscanSpec') === 0 || strcasecmp($name, EtruscanSpec::class) === 0) {
+                    $ids = [...$ids, ...$this->extractStringArgs($attribute)];
+                }
+            }
+        }
+
+        return $ids;
     }
 
     /**

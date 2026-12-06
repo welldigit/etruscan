@@ -9,6 +9,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use WellDigit\Etruscan\Mcp\Services\MapReader;
+use WellDigit\Etruscan\Services\CodebaseScanner;
 use WellDigit\Etruscan\Services\MapDigestRenderer;
 use WellDigit\Etruscan\Services\VaultReader;
 use WellDigit\Etruscan\Utilities\AbsolutePathResolver;
@@ -36,6 +37,7 @@ final class EtruscanExportCommand extends Command
     public function handle(
         VaultReader $vaultReader,
         MapDigestRenderer $mapDigestRenderer,
+        CodebaseScanner $codebaseScanner,
     ): int {
         $vaultPath = EtruscanConfig::vaultPath();
         $markerKey = EtruscanConfig::markerKey();
@@ -52,6 +54,7 @@ final class EtruscanExportCommand extends Command
             $notesByAlias,
             EtruscanConfig::exportAxis(),
             $markerKey,
+            $codebaseScanner(EtruscanConfig::scannedFolders()),
         );
 
         if ($this->option('stdout')) {

@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\File;
 use WellDigit\Etruscan\Enums\CheckCategory;
 use WellDigit\Etruscan\Enums\CheckSeverity;
 use WellDigit\Etruscan\Payloads\CheckFinding;
+use WellDigit\Etruscan\Payloads\ScannedClass;
 use WellDigit\Etruscan\Utilities\DigestPathResolver;
 use WellDigit\Etruscan\Utilities\EtruscanConfig;
 
@@ -21,9 +22,10 @@ final readonly class DigestStalenessChecker
     public function __construct(private VaultReader $vaultReader, private MapDigestRenderer $mapDigestRenderer) {}
 
     /**
+     * @param  list<ScannedClass>|null  $inventory  The current scan, so the inventory summary is compared too.
      * @return list<CheckFinding>
      */
-    public function __invoke(string $vaultPath): array
+    public function __invoke(string $vaultPath, ?array $inventory = null): array
     {
         $digestPath = DigestPathResolver::resolve($vaultPath);
 
@@ -33,7 +35,7 @@ final readonly class DigestStalenessChecker
 
         $notes = ($this->vaultReader)($vaultPath, EtruscanConfig::markerKey());
 
-        if (File::get($digestPath) === ($this->mapDigestRenderer)($notes, EtruscanConfig::exportAxis(), EtruscanConfig::markerKey())) {
+        if (File::get($digestPath) === ($this->mapDigestRenderer)($notes, EtruscanConfig::exportAxis(), EtruscanConfig::markerKey(), $inventory)) {
             return [];
         }
 

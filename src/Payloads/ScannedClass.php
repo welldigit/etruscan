@@ -17,6 +17,11 @@ final readonly class ScannedClass
      * @param  string|null  $alias  Node alias, or null when the class carries no #[\EtruscanNode].
      * @param  string|null  $extendsFqcn  Parent class FQCN, if any.
      * @param  list<ReferenceEvidence>  $evidence  Class-scoped usage locations in sourcePath.
+     * @param  string  $declaration  What the source declares: class, interface, trait or enum.
+     * @param  string  $kind  What the item is in its framework — model, controller, job… — or the declaration when unknown.
+     * @param  string  $surfaceHash  Hash of what callers see: the declaration line and public method signatures.
+     * @param  string  $bodyHash  Hash of the whole class source.
+     * @param  list<string>  $specs  Spec ids the class or its methods declare with #[\EtruscanSpec].
      */
     public function __construct(
         public string $fqcn,
@@ -26,7 +31,42 @@ final readonly class ScannedClass
         public ?string $alias = null,
         public ?string $extendsFqcn = null,
         public array $evidence = [],
+        public string $declaration = 'class',
+        public string $kind = 'class',
+        public string $surfaceHash = '',
+        public string $bodyHash = '',
+        public array $specs = [],
     ) {}
+
+    /**
+     * The inventory identity: typed, derivable from source alone, and stable
+     * for as long as the class keeps its name.
+     */
+    public function itemId(): string
+    {
+        return 'class:'.$this->fqcn;
+    }
+
+    /**
+     * @param  array<string, list<string>>  $axes
+     */
+    public function classified(array $axes, string $kind, ?string $alias): self
+    {
+        return new self(
+            fqcn: $this->fqcn,
+            axes: $axes,
+            references: $this->references,
+            sourcePath: $this->sourcePath,
+            alias: $alias,
+            extendsFqcn: $this->extendsFqcn,
+            evidence: $this->evidence,
+            declaration: $this->declaration,
+            kind: $kind,
+            surfaceHash: $this->surfaceHash,
+            bodyHash: $this->bodyHash,
+            specs: $this->specs,
+        );
+    }
 
     public function isNode(): bool
     {

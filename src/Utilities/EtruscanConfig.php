@@ -22,6 +22,9 @@ final class EtruscanConfig
     /** Scanned when `scanned_folders` is left unset, each only where it exists. */
     private const array CONVENTIONAL_ROOTS = ['app', 'src'];
 
+    /** Tokens the orientation index may cost in every session, by default. */
+    public const int DEFAULT_ORIENTATION_BUDGET = 1500;
+
     /**
      * Absolute path to the vault, resolved against the app base path when the
      * configured value is relative.
@@ -33,6 +36,45 @@ final class EtruscanConfig
         }
 
         return AbsolutePathResolver::resolve(self::string('vault_path', '.etruscan'));
+    }
+
+    /**
+     * Absolute path to the inventory manifest, `etruscan.php` at the app root
+     * unless configured. The file is optional: without it every class is
+     * still inventoried, classified only by its own attributes and its kind.
+     */
+    public static function manifestPath(): string
+    {
+        return AbsolutePathResolver::resolve(self::string('manifest_path', 'etruscan.php'));
+    }
+
+    /**
+     * Absolute path to the knowledge folder: `knowledge/` at the app root
+     * unless configured — visible on purpose, because people read it too.
+     */
+    public static function knowledgePath(): string
+    {
+        return AbsolutePathResolver::resolve(self::string('knowledge_path', 'knowledge'));
+    }
+
+    /**
+     * Absolute path to the tests folder, `tests/` at the app root unless
+     * configured: where spec ids are looked up as test groups.
+     */
+    public static function testsPath(): string
+    {
+        return AbsolutePathResolver::resolve(self::string('tests_path', 'tests'));
+    }
+
+    /**
+     * Token budget for the orientation index (map.md), the one Etruscan file
+     * loaded into every session. Zero or less switches the cap off.
+     */
+    public static function orientationBudget(): int
+    {
+        $budget = config('etruscan.orientation_budget', self::DEFAULT_ORIENTATION_BUDGET);
+
+        return is_numeric($budget) ? (int) $budget : self::DEFAULT_ORIENTATION_BUDGET;
     }
 
     /**

@@ -10,7 +10,7 @@ use WellDigit\Etruscan\Services\AxisAttributeReader;
 use WellDigit\Etruscan\Services\UnresolvedAttributeChecker;
 
 test('an Etruscan attribute resolving to no class is reported with its file and line', function () {
-    $findings = (new UnresolvedAttributeChecker(new AxisAttributeReader))([
+    $findings = new UnresolvedAttributeChecker(new AxisAttributeReader)([
         new ScannedClass(
             fqcn: 'App\\Actions\\BookingCreate',
             axes: [],
@@ -31,7 +31,7 @@ test('an Etruscan attribute resolving to no class is reported with its file and 
 });
 
 test('attributes that resolve, and usages that are not attributes, are left alone', function () {
-    $findings = (new UnresolvedAttributeChecker(new AxisAttributeReader))([
+    $findings = new UnresolvedAttributeChecker(new AxisAttributeReader)([
         new ScannedClass(
             fqcn: 'App\\Actions\\BookingCreate',
             axes: ['layer' => ['action']],
@@ -53,7 +53,7 @@ test('attributes that resolve, and usages that are not attributes, are left alon
 });
 
 test('the same unresolved attribute on one class is reported once', function () {
-    $findings = (new UnresolvedAttributeChecker(new AxisAttributeReader))([
+    $findings = new UnresolvedAttributeChecker(new AxisAttributeReader)([
         new ScannedClass(
             fqcn: 'App\\Actions\\BookingCreate',
             axes: [],

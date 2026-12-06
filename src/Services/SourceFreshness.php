@@ -36,7 +36,8 @@ final readonly class SourceFreshness
         if ($index['roots'] !== $roots
             || $index['marker'] !== [EtruscanConfig::markerKey(), EtruscanConfig::markerValue()]
             || $index['hashes'] !== ($this->sourceInventory)($roots)
-            || $index['structure'] !== $structure) {
+            || $index['structure'] !== $structure
+            || ($index['manifest'] ?? 'none') !== ManifestLoader::hashOf(EtruscanConfig::manifestPath())) {
             return 'stale';
         }
 

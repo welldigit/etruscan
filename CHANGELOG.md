@@ -5,6 +5,34 @@ All notable changes to `welldigit/etruscan` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+The first step from "a map of annotated classes" to a **Code Inventory**: every class in the scanned roots is now known to Etruscan, classified without touching the code, and the always-loaded index stays within a token budget.
+
+### Added
+
+- **The Code Inventory.** Every named class, interface, trait and enum in the scanned roots becomes an inventory item with a typed ID (`class:App\Models\Invoice`), written on every `etruscan:generate` to `{vault}/.reports/inventory.json`: kind, axes, alias, source path and outbound references. Like the reference index it is machine-local and rebuildable, and its schema uses no PHP-specific shapes.
+- **Kinds.** A resolver names what each class is in Laravel (model, controller, form request, resource, job, event, listener, policy, middleware, command, provider, mailable, notification, Livewire and view components, casts, scopes, validation rules, factories, seeders, actions, exceptions) from its parent chain, interfaces, traits, namespace and name. Ancestry is followed through the app's own base classes. No class is loaded.
+- **The manifest, `etruscan.php`.** An optional PHP file at the app root (`manifest_path`, `ETRUSCAN_MANIFEST`) that classifies code without attributes: `rules` assign axes by FQCN pattern (`*` within a namespace segment, `**` across), `items` override one class, `landmarks` name the classes that deserve a note (alias => FQCN), and `kinds` teach the resolver your own base types. Precedence per axis: less specific rules, more specific rules, the item entry, then attributes on the class. A malformed entry is skipped and reported, never fatal.
+- **Manifest checks.** `etruscan:check` and `etruscan:generate` report landmarks pointing at classes the scan did not find (an error), items and rules that match nothing, a class named as two landmarks, and a landmark alias that conflicts with the class's own `#[\EtruscanNode]` (the attribute wins). Editing the manifest marks map freshness stale until the next generation.
+- **The orientation budget.** `map.md` now opens with an inventory summary (item count, kinds, domains) and is capped by `orientation_budget` (default 1,500 tokens, `ETRUSCAN_ORIENTATION_BUDGET`, 0 to switch off). Over budget, descriptions are clipped, then left out, then landmark lines are capped per group, and the file says what was cut.
+- **The inventory through the map tools.** `lookup-node` accepts an FQCN or unique short class name and answers with an inventory card (kind, axes, references in both directions) for a class that has no note. `search-map` lists up to five matching inventory classes with no note beside its node matches, so a search for an unannotated class is no longer a miss.
+
+- **Knowledge as Code.** Markdown entries under `knowledge/` (`knowledge_path`, `ETRUSCAN_KNOWLEDGE`) with a typed frontmatter: `id`, `type` (spec, decision, finding, note, rule, term), `title`, `status`, `provenance` and `about`, the inventory items the entry is about. `etruscan:new` scaffolds one.
+- **Witnesses and freshness.** `etruscan:generate` stamps each `about` item's hash (public surface, or whole body with `strict: true`) into the entry once; when the code changes the entry reads as drifted until `etruscan:verify <id>` re-stamps it. `etruscan:check` reports broken references and malformed entries as errors, drifted and unstamped entries as warnings.
+- **Provenance.** Entries are `human`, `agent-proposed` or `human-approved`; `etruscan:approve <id>` promotes an agent's draft. Every entry the map tools serve ends with a trust line naming its provenance and freshness.
+- **Knowledge through the map tools.** `lookup-node` takes a knowledge id; node and inventory cards list the knowledge about the class; `search-map` matches entry ids, titles and bodies.
+- **Specs linked to code and tests.** `#[\EtruscanSpec('id')]` (global, or `WellDigit\Etruscan\Attributes\EtruscanSpec`) on a class or method binds it to a spec; tests tagged with the spec id (`->group('id')`, `#[Group('id')]`, `@group id`, under `tests_path`) count as its tests. `lookup-node` on a spec lists both; `etruscan:check` warns about active specs with no bound code or no tagged test, and about spec ids that name nothing.
+- **`record-finding` MCP tool.** An agent saves a finding to `knowledge/findings/` as agent-proposed, bound to the classes it names, for a person to review and approve. Exposed through Etruscan's server and Laravel Boost.
+- **The `etruscan-knowledge` skill**, shipped for Boost and the Claude Code plugin: when to read knowledge, how to read the trust line, when to record a finding, and how to tag specs and tests.
+- **Pruning candidates.** `etruscan:usage` lists knowledge entries no agent looked up in the window (`unconsulted_knowledge` in `--json`).
+- **Witness hashes in the inventory.** Inventory items carry `surface` and `body` hashes and their declared `specs` (inventory schema version 2).
+
+### Changed
+
+- `etruscan:export` scans the configured roots so the index carries the same inventory summary that `etruscan:generate` and `etruscan:check` compute.
+- New configuration keys: `manifest_path`, `knowledge_path`, `tests_path` and `orientation_budget`.
+
 ## [1.4.0] - 2026-10-05
 
 ### Changed

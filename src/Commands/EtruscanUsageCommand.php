@@ -8,13 +8,18 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
+use WellDigit\Etruscan\Enums\UsageEventType;
+use WellDigit\Etruscan\Enums\UsageOutcome;
 use WellDigit\Etruscan\Mcp\Tools\LookupNode;
 use WellDigit\Etruscan\Mcp\Tools\MapOverview;
+use WellDigit\Etruscan\Mcp\Tools\RecordFinding;
 use WellDigit\Etruscan\Mcp\Tools\SearchMap;
 use WellDigit\Etruscan\Mcp\Tools\TraceNode;
 use WellDigit\Etruscan\Payloads\ContextFootprint;
+use WellDigit\Etruscan\Payloads\UsageEvent;
 use WellDigit\Etruscan\Payloads\UsageReport;
 use WellDigit\Etruscan\Services\ContextFootprintCalculator;
+use WellDigit\Etruscan\Services\KnowledgeBase;
 use WellDigit\Etruscan\Services\UsageLogReader;
 use WellDigit\Etruscan\Services\UsagePageRenderer;
 use WellDigit\Etruscan\Services\UsageReportBuilder;
@@ -44,6 +49,7 @@ final class EtruscanUsageCommand extends Command
         UsagePageRenderer $usagePageRenderer,
         VaultReader $vaultReader,
         ContextFootprintCalculator $contextFootprintCalculator,
+        KnowledgeBase $knowledgeBase,
     ): int {
         $daysOption = $this->option('days');
         $windowDays = null;
@@ -70,9 +76,14 @@ final class EtruscanUsageCommand extends Command
         );
 
         $footprint = $contextFootprintCalculator($vaultReader($vaultPath, EtruscanConfig::markerKey()));
+        $unconsulted = $this->unconsultedKnowledge(
+            array_keys($knowledgeBase()),
+            $log['events'],
+            $windowDays === null ? null : now()->subDays($windowDays)->getTimestamp(),
+        );
 
         if ($this->option('json')) {
-            $this->line((string) json_encode($this->toArray($report, $footprint), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+            $this->line((string) json_encode([...$this->toArray($report, $footprint), 'unconsulted_knowledge' => $unconsulted], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
 
             return self::SUCCESS;
         }
@@ -97,10 +108,43 @@ final class EtruscanUsageCommand extends Command
             return self::SUCCESS;
         }
 
-        return $this->render($report, $footprint);
+        return $this->render($report, $footprint, $unconsulted);
     }
 
-    private function render(UsageReport $usageReport, ContextFootprint $contextFootprint): int
+    /**
+     * Knowledge ids no agent looked up in the window: candidates for pruning
+     * or for a better title. Empty when nothing was consulted at all, since
+     * an unused map says nothing about any one entry.
+     *
+     * @param  list<string>  $ids
+     * @param  list<UsageEvent>  $events
+     * @return list<string>
+     */
+    private function unconsultedKnowledge(array $ids, array $events, ?int $sinceTimestamp): array
+    {
+        $consulted = [];
+
+        foreach ($events as $usageEvent) {
+            if ($sinceTimestamp !== null && strtotime($usageEvent->recordedAt) < $sinceTimestamp) {
+                continue;
+            }
+
+            if ($usageEvent->type === UsageEventType::Lookup && $usageEvent->outcome === UsageOutcome::Hit) {
+                $consulted[strtolower($usageEvent->subject)] = true;
+            }
+        }
+
+        if ($consulted === []) {
+            return [];
+        }
+
+        return array_values(array_filter($ids, static fn (string $id): bool => ! isset($consulted[strtolower($id)])));
+    }
+
+    /**
+     * @param  list<string>  $unconsulted
+     */
+    private function render(UsageReport $usageReport, ContextFootprint $contextFootprint, array $unconsulted = []): int
     {
         if ($usageReport->events === 0) {
             $this->info('No usage recorded yet — agents have not consulted the map through the MCP tools'.($usageReport->windowDays !== null ? sprintf(' in the last %d day(s)', $usageReport->windowDays) : '').'.');
@@ -146,6 +190,15 @@ final class EtruscanUsageCommand extends Command
             }
 
             $this->line('  Feed these to the etruscan-annotate skill, then regenerate.');
+        }
+
+        if ($unconsulted !== []) {
+            $this->newLine();
+            $this->warn(sprintf('Knowledge no agent looked up (%d), candidates to prune, merge or retitle:', count($unconsulted)));
+
+            foreach (array_slice($unconsulted, 0, 10) as $id) {
+                $this->line('  '.$id);
+            }
         }
 
         if ($usageReport->malformedLines > 0 || $usageReport->newerSchemaLines > 0) {
@@ -195,7 +248,7 @@ final class EtruscanUsageCommand extends Command
     }
 
     /**
-     * The descriptions and parameter text the four tools advertise. Unlike a
+     * The descriptions and parameter text the map tools advertise. Unlike a
      * served response this is paid on every request, so it belongs next to the
      * served figure rather than going uncounted.
      */
@@ -203,7 +256,7 @@ final class EtruscanUsageCommand extends Command
     {
         $chars = 0;
 
-        foreach ([MapOverview::class, SearchMap::class, LookupNode::class, TraceNode::class] as $tool) {
+        foreach ([MapOverview::class, SearchMap::class, LookupNode::class, TraceNode::class, RecordFinding::class] as $tool) {
             $chars += mb_strlen((string) json_encode(app($tool)->toArray()));
         }
 

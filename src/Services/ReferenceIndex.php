@@ -12,7 +12,7 @@ use WellDigit\Etruscan\Utilities\ReportsDirectoryPreparer;
 
 /**
  * @phpstan-type IndexedReference array{caller: string, alias: string|null, target: string, source: string, kind: string, line: int}
- * @phpstan-type IndexData array{version: int, roots: list<string>, hashes: array<string, string>, issues: list<string>, orphans: list<string>, marker: list<string>, structure: string, references: list<IndexedReference>}
+ * @phpstan-type IndexData array{version: int, roots: list<string>, hashes: array<string, string>, issues: list<string>, orphans: list<string>, marker: list<string>, structure: string, manifest?: string, references: list<IndexedReference>}
  * @phpstan-type EvidenceLookup array{byTarget: array<string, list<IndexedReference>>, byCaller: array<string, list<IndexedReference>>}
  */
 #[\EtruscanNode('reference-index')]
@@ -45,8 +45,9 @@ final class ReferenceIndex
      * @param  array<string, string>  $hashes
      * @param  list<string>  $issues  Scan diagnostics: anything that makes the evidence itself incomplete.
      * @param  list<string>  $orphans  Retained generated notes with no annotated class — reported, never a gate on evidence.
+     * @param  string  $manifestHash  The manifest the classification came from, so editing it marks the map stale.
      */
-    public function write(string $vaultPath, array $classes, array $roots, array $hashes, array $issues, array $orphans = []): void
+    public function write(string $vaultPath, array $classes, array $roots, array $hashes, array $issues, array $orphans = [], string $manifestHash = 'none'): void
     {
         $references = [];
 
@@ -85,6 +86,7 @@ final class ReferenceIndex
             'orphans' => $orphans,
             'marker' => [EtruscanConfig::markerKey(), EtruscanConfig::markerValue()],
             'structure' => $this->structureHash($vaultPath),
+            'manifest' => $manifestHash,
             'references' => $references,
         ];
 

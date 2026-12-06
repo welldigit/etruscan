@@ -7,6 +7,7 @@ namespace WellDigit\Etruscan\Mcp;
 use Laravel\Mcp\Server;
 use WellDigit\Etruscan\Mcp\Tools\LookupNode;
 use WellDigit\Etruscan\Mcp\Tools\MapOverview;
+use WellDigit\Etruscan\Mcp\Tools\RecordFinding;
 use WellDigit\Etruscan\Mcp\Tools\SearchMap;
 use WellDigit\Etruscan\Mcp\Tools\TraceNode;
 
@@ -29,6 +30,10 @@ final class EtruscanMcpServer extends Server
         Descriptions are human testimony: trust them for intent and rationale,
         and verify enforcement claims (validation, authorization, expiry) in the
         source before repeating them.
+        Knowledge entries (specs, decisions, findings, terms) come with a trust
+        line: rely on them for intent only when it says a person stands behind
+        them. When you learn something the code does not say, record-finding
+        saves it for the next session, pending a person's approval.
         Consultations are recorded locally, misses included, so the team can see
         which nodes matter and what is missing from the map — nothing leaves the
         machine.
@@ -42,5 +47,6 @@ final class EtruscanMcpServer extends Server
         SearchMap::class,
         LookupNode::class,
         TraceNode::class,
+        RecordFinding::class,
     ];
 }

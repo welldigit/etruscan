@@ -7,15 +7,19 @@ namespace WellDigit\Etruscan;
 use Laravel\Mcp\Facades\Mcp;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
+use WellDigit\Etruscan\Commands\EtruscanApproveCommand;
 use WellDigit\Etruscan\Commands\EtruscanCheckCommand;
 use WellDigit\Etruscan\Commands\EtruscanCommand;
 use WellDigit\Etruscan\Commands\EtruscanExportCommand;
 use WellDigit\Etruscan\Commands\EtruscanGraphCommand;
 use WellDigit\Etruscan\Commands\EtruscanMcpCommand;
+use WellDigit\Etruscan\Commands\EtruscanNewCommand;
 use WellDigit\Etruscan\Commands\EtruscanUsageCommand;
+use WellDigit\Etruscan\Commands\EtruscanVerifyCommand;
 use WellDigit\Etruscan\Mcp\EtruscanMcpServer;
 use WellDigit\Etruscan\Mcp\Tools\LookupNode;
 use WellDigit\Etruscan\Mcp\Tools\MapOverview;
+use WellDigit\Etruscan\Mcp\Tools\RecordFinding;
 use WellDigit\Etruscan\Mcp\Tools\SearchMap;
 use WellDigit\Etruscan\Mcp\Tools\TraceNode;
 use WellDigit\Etruscan\Services\ReferenceIndex;
@@ -37,6 +41,9 @@ final class EtruscanServiceProvider extends PackageServiceProvider
                 EtruscanExportCommand::class,
                 EtruscanMcpCommand::class,
                 EtruscanUsageCommand::class,
+                EtruscanNewCommand::class,
+                EtruscanVerifyCommand::class,
+                EtruscanApproveCommand::class,
             );
     }
 
@@ -80,6 +87,7 @@ final class EtruscanServiceProvider extends PackageServiceProvider
             SearchMap::class,
             LookupNode::class,
             TraceNode::class,
+            RecordFinding::class,
         ])));
     }
 }

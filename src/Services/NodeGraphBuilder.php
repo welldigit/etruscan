@@ -9,6 +9,7 @@ use WellDigit\Etruscan\Exceptions\AliasCollisionException;
 use WellDigit\Etruscan\Exceptions\ReservedAxisKeyException;
 use WellDigit\Etruscan\Payloads\NoteContent;
 use WellDigit\Etruscan\Payloads\ScannedClass;
+use WellDigit\Etruscan\Utilities\SourcePathRelativizer;
 
 #[\EtruscanNode('node-graph-builder')]
 #[\EtruscanLayer('service')]
@@ -125,7 +126,7 @@ final readonly class NodeGraphBuilder
             $frontmatter[IdentityFrontmatterKey::Extends->value] = $scannedClass->extendsFqcn;
         }
 
-        $frontmatter[IdentityFrontmatterKey::Source->value] = $this->relativizeSourcePath($scannedClass->sourcePath);
+        $frontmatter[IdentityFrontmatterKey::Source->value] = SourcePathRelativizer::relativize($scannedClass->sourcePath);
 
         foreach ($scannedClass->axes as $key => $values) {
             if (IdentityFrontmatterKey::isReserved($key)) {
@@ -143,23 +144,6 @@ final readonly class NodeGraphBuilder
         $position = strrpos($fqcn, '\\');
 
         return $position === false ? $fqcn : substr($fqcn, $position + 1);
-    }
-
-    private function relativizeSourcePath(string $sourcePath): string
-    {
-        foreach ([base_path(), getcwd()] as $rootPath) {
-            if (! is_string($rootPath) || $rootPath === '') {
-                continue;
-            }
-
-            $rootPath .= DIRECTORY_SEPARATOR;
-
-            if (str_starts_with($sourcePath, $rootPath)) {
-                return substr($sourcePath, strlen($rootPath));
-            }
-        }
-
-        return $sourcePath;
     }
 
     /**

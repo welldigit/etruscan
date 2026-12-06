@@ -108,6 +108,85 @@ This repository ships its own vault: [`.etruscan/`](.etruscan) is Etruscan's map
 
 With [Laravel Boost](https://github.com/laravel/boost), the `etruscan-navigate` skill encodes 1–4, `etruscan-annotate` encodes 5, and the core guideline keeps regeneration part of your normal working loop. When the map tools are connected — automatically under Boost, through Etruscan's own server otherwise — prefer them over raw file reads: one call each, measured so the team can improve the map (see below).
 
+## The Code Inventory and the manifest
+
+Annotating is optional. Every named class, interface, trait and enum in the scanned roots is an **inventory item**, whether or not anyone marked it: `etruscan:generate` writes them all to `{vault}/.reports/inventory.json` (machine-local, like the reference index) with a typed ID such as `class:App\Models\Invoice`, a **kind**, its axes, its alias if it has one, its source path and the items it references.
+
+The kind is what the class is in Laravel — `model`, `controller`, `form-request`, `resource`, `job`, `event`, `listener`, `policy`, `middleware`, `command`, `provider`, `mailable`, `notification`, `livewire`, `view-component`, `cast`, `scope`, `validation-rule`, `factory`, `seeder`, `action`, `exception` — resolved statically from the parent chain (through your own base classes), interfaces, traits, namespace and name. Anything else is `class`, `interface`, `trait` or `enum`.
+
+Notes are still written only for **landmarks**: the classes worth a human sentence. A landmark is any class carrying `#[\EtruscanNode('alias')]`, or one named in the manifest.
+
+The **manifest** is an optional `etruscan.php` at the app root that classifies the code without touching it:
+
+```php
+<?php
+
+return [
+    // FQCN pattern => axes. `*` matches within one namespace segment, `**` across segments.
+    'rules' => [
+        'App\Domain\Billing\**' => ['domain' => 'billing'],
+        'App\Domain\Monitor\**' => ['domain' => 'monitor'],
+        '**\Actions\*'           => ['layer' => 'action'],
+    ],
+
+    // One class, overriding the rules.
+    'items' => [
+        'App\Support\LegacyBilling' => ['domain' => 'billing', 'layer' => 'service'],
+    ],
+
+    // alias => FQCN: these classes get a note, exactly as if they carried #[\EtruscanNode].
+    'landmarks' => [
+        'plan-limit-guard' => 'App\Domain\Billing\EnforcePlanLimit',
+    ],
+
+    // Your own base types => kind, checked before the built-in ones.
+    'kinds' => [
+        'App\Support\Handler' => 'handler',
+    ],
+];
+```
+
+For each axis the most specific matching rule wins over a broader one, an `items` entry wins over rules, and an attribute on the class wins over everything — code that speaks about itself has the last word. `etruscan:check` reports landmarks that point at a class the scan did not find (an error: usually a rename), and items or rules that match nothing (warnings). Editing the manifest marks the map stale until you regenerate.
+
+With the map tools, `lookup-node` takes an FQCN or a unique short class name and answers with the item's inventory card when it has no note, and `search-map` lists matching inventory classes beside the notes it finds.
+
+## Knowledge as Code
+
+Notes say what a class is. Everything else a team knows — what the system must do, why it was built this way, what bit someone last month, what a word means in this business — lives in **knowledge entries**: markdown files under `knowledge/` at the app root (`knowledge_path`, `ETRUSCAN_KNOWLEDGE`), committed and reviewed like code, and bound to the inventory items they are about.
+
+```markdown
+---
+id: refund-cap
+type: spec            # spec, decision, finding, note, rule or term
+title: A refund never exceeds the original charge
+status: active
+provenance: human     # human, agent-proposed or human-approved
+about:
+  - refund-order                    # an alias, class:FQCN, an FQCN or a unique short name
+  - App\Domain\Billing\Ledger
+witness:              # written by Etruscan; do not edit
+  "App\Domain\Billing\Ledger": 4be1c09a7d21
+  "refund-order": 9f3e2a10c4b8
+---
+
+Refunds are capped at the captured amount, never the authorised one.
+
+## Acceptance
+- a refund above the captured amount is refused
+```
+
+`php artisan etruscan:new spec "A refund never exceeds the original charge" --about=refund-order` scaffolds one (`--agent` marks it agent-proposed). Only two lines are ever written by Etruscan: the `witness` block and, on approval, `provenance`.
+
+**Freshness.** The witness records each item's hash when a person last checked the words: the hash of its public surface (class header and public method signatures), or of its whole body with `strict: true`. `etruscan:generate` stamps missing witnesses and never moves an existing one. When the code changes, the entry reads as **drifted** until a person re-reads it and runs `php artisan etruscan:verify refund-cap`; that witness change shows in the diff, so the statement is reviewed like any other. An entry naming a class that no longer exists is **broken**. `etruscan:check` reports broken references and malformed entries as errors, drifted and unstamped entries as warnings.
+
+**Provenance.** An agent may draft knowledge, but only a person makes it trusted: an `agent-proposed` entry is served with a warning until `php artisan etruscan:approve <id>` promotes it to `human-approved`.
+
+**Through the map tools.** `lookup-node` takes a knowledge id and serves the entry with its freshness; node and inventory cards list the knowledge about the class (`id · type · title · provenance · freshness`), and `search-map` matches entry ids, titles and bodies. Every served entry ends with a trust line, for example `Trust: refund-cap · human · drifted — the code it describes changed since a person last checked it: verify in source.` Knowledge adds nothing to `map.md` and nothing to a reply that does not ask for it.
+
+**Specs, code and tests.** A spec is bound to code through its `about` list or a `#[\EtruscanSpec('refund-cap')]` on the class or method that implements it (repeatable, several ids allowed). Its tests are the ones already tagged with its id: Pest `->group('refund-cap')`, PHPUnit `#[Group('refund-cap')]` or `@group refund-cap`, found in `tests_path`. `lookup-node` on a spec lists what implements it and where it is tested, and `etruscan:check` warns about an active spec with no bound code or no tagged test, and about a `#[\EtruscanSpec]` id that names no spec. The tag says a test exists, not that it passes; your test run says that.
+
+**Findings from agents.** The `record-finding` tool lets an agent save what it learned the hard way (a trap, a constraint the code does not explain) as `knowledge/findings/<id>.md`, bound to the classes it is about and marked `agent-proposed`. It arrives in your diff like any other file; `etruscan:approve` accepts it. The `etruscan-knowledge` skill tells agents when to read knowledge, how far to trust it and when to record a finding. `etruscan:usage` lists knowledge no agent looked up in the window, as candidates to prune, merge or retitle.
+
 ## Identity and axes
 
 `#[\EtruscanNode('alias')]` marks a class as a node — that part is fixed. The **alias is the permanent name** of a node: it keys the file, the wikilinks, and the human notes. Every other dimension is an **axis**, a lens you can reshape at any time. Swap the whole taxonomy and regenerate: the graph reorganizes around the same stable nodes without losing a note, a link, or a human's words.
@@ -139,14 +218,14 @@ php artisan vendor:publish --tag=etruscan-config
 
 ### Install the agent skills into Laravel Boost
 
-Etruscan's two skills (`etruscan-annotate`, `etruscan-navigate`) and its guideline live in the package and are discovered by [Laravel Boost](https://github.com/laravel/boost) automatically — pull them into your agent config with one command:
+Etruscan's skills (`etruscan-annotate`, `etruscan-navigate`, `etruscan-knowledge`) and its guideline live in the package and are discovered by [Laravel Boost](https://github.com/laravel/boost) automatically — pull them into your agent config with one command:
 
 ```bash
 php artisan boost:install     # first-time Boost setup — sets up Boost and picks up Etruscan
 php artisan boost:update      # already using Boost? just refresh to pick up Etruscan
 ```
 
-Confirm they landed with `php artisan boost:list-skills` — you should see `etruscan-annotate` and `etruscan-navigate` sourced from `welldigit/etruscan`.
+Confirm they landed with `php artisan boost:list-skills` — you should see `etruscan-annotate`, `etruscan-navigate` and `etruscan-knowledge` sourced from `welldigit/etruscan`.
 
 No Boost, or want the skills without the Composer package at all? Pull them straight from GitHub:
 
@@ -163,7 +242,7 @@ Claude Code loads the same two skills, plus the MCP server, as a plugin:
 /plugin install etruscan@welldigit
 ```
 
-That registers `etruscan-navigate` and `etruscan-annotate`, and connects the map
+That registers `etruscan-navigate`, `etruscan-annotate` and `etruscan-knowledge`, and connects the map
 tools by running `php artisan etruscan:mcp` in your project — no `.mcp.json` to
 write. Pair it with `etruscan:export` and an `@.etruscan/map.md` line in
 CLAUDE.md, and an agent opens every session already knowing the shape of the
@@ -232,6 +311,10 @@ php artisan etruscan:generate --group-by=layer,domain  # nested folders, one lev
 php artisan etruscan:generate --group-by=none          # force flat layout
 php artisan etruscan:generate --purge             # also delete orphans holding human words
 
+php artisan etruscan:new spec "Title" --about=alias  # scaffold a knowledge entry
+php artisan etruscan:verify refund-cap            # re-stamp after checking the words still hold
+php artisan etruscan:approve refund-cap           # promote an agent-proposed entry
+
 php artisan etruscan:export                       # write the index for CLAUDE.md
 php artisan etruscan:export --stdout              # print it instead of writing
 ```
@@ -242,6 +325,10 @@ php artisan etruscan:export --stdout              # print it instead of writing
 | ------------------ | -------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------- |
 | `scanned_folders`  | `ETRUSCAN_SCANNED_FOLDERS` (comma-separated) | `null` (whichever of `app`, `src` exist) | Folders scanned, resolved against the app root unless already absolute; an explicit list is strict — a missing entry is reported and marks the scan incomplete |
 | `vault_path`       | `ETRUSCAN_VAULT`                             | `'.etruscan'`    | Output vault directory (hidden by default), resolved against the app root unless already absolute           |
+| `manifest_path`    | `ETRUSCAN_MANIFEST`                          | `'etruscan.php'` | The optional inventory manifest (rules, items, landmarks, kinds), resolved against the app root             |
+| `knowledge_path`   | `ETRUSCAN_KNOWLEDGE`                         | `'knowledge'`    | Folder of knowledge entries (specs, decisions, findings, notes, rules, terms), resolved against the app root |
+| `tests_path`       | `ETRUSCAN_TESTS`                             | `'tests'`        | Where tests tagged with a spec id (`->group('id')`, `#[Group('id')]`, `@group id`) are looked up |
+| `orientation_budget` | `ETRUSCAN_ORIENTATION_BUDGET`              | `1500`           | Token cap for `map.md`; over it, descriptions are clipped, then landmark lines capped per group. `0` turns the cap off |
 | `group_by`         | `ETRUSCAN_GROUP_BY`                          | `null` (flat)    | Axis key(s) for subfolder grouping; comma-separated list or array nests folders in order                    |
 | `generated_marker` | —                                            | `generated_by`   | Frontmatter key marking generated notes                                                                     |
 | `generated_value`  | —                                            | `etruscan`       | Value stamped under the marker key                                                                          |
@@ -306,9 +393,12 @@ php artisan etruscan:export --stdout    # print it instead
 php artisan etruscan:export --output=docs/map.md
 ```
 
-`etruscan:export` writes one markdown file: every node as a single line — alias,
-source path, and its description clipped to 140 characters — grouped by your
-`group_by` axis. Its size grows with the number of nodes: use it for orientation, and measure its context cost on your project.
+`etruscan:export` writes one markdown file: an inventory summary (item count,
+kinds, domains), then every landmark as a single line — alias, source path, and
+its description clipped to 140 characters — grouped by your `group_by` axis. It is
+capped by `orientation_budget` (1,500 tokens by default): over it, descriptions are
+shortened, then left out, then landmark lines are capped per group, and the file
+says what was cut. The map tools serve the rest on demand.
 
 Once `{vault}/map.md` exists, every `etruscan:generate` refreshes it, so the
 committed index moves with the notes. An export written elsewhere with `--output`
