@@ -106,6 +106,7 @@ test('etruscan:new scaffolds an entry bound to items, and refuses a duplicate id
 
     expect(app(KnowledgeBase::class)()['ledger-double-post']->provenance)->toBe(Provenance::AgentProposed);
 
+    File::ensureDirectoryExists($this->knowledgePath.'/decisions');
     File::put($this->knowledgePath.'/decisions/taken.md', 'occupied');
 
     $this->artisan('etruscan:new', ['type' => 'decision', 'title' => 'Taken'])
