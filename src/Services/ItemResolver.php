@@ -14,7 +14,7 @@ use WellDigit\Etruscan\Payloads\ScannedClass;
  *
  * @phpstan-import-type InventoryData from InventoryIndex
  *
- * @phpstan-type ResolvedItem array{id: string, fqcn: string, alias: string|null, source: string, surface: string, body: string}
+ * @phpstan-type ResolvedItem array{id: string, fqcn: string, alias: string|null, kind: string, axes: array<string, list<string>>, source: string, surface: string, body: string}
  */
 #[\EtruscanNode('item-resolver')]
 #[\EtruscanLayer('service')]
@@ -35,6 +35,8 @@ final readonly class ItemResolver
             'id' => $class->itemId(),
             'fqcn' => $class->fqcn,
             'alias' => $class->alias,
+            'kind' => $class->kind,
+            'axes' => $class->axes,
             'source' => $class->sourcePath,
             'surface' => $class->surfaceHash,
             'body' => $class->bodyHash,
@@ -50,6 +52,8 @@ final readonly class ItemResolver
             'id' => $item['id'],
             'fqcn' => $item['fqcn'],
             'alias' => $item['alias'],
+            'kind' => $item['kind'],
+            'axes' => $item['axes'],
             'source' => $item['source'],
             'surface' => $item['surface'],
             'body' => $item['body'],

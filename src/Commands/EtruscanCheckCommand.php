@@ -16,6 +16,8 @@ use WellDigit\Etruscan\Services\DigestStalenessChecker;
 use WellDigit\Etruscan\Services\DuplicateAliasChecker;
 use WellDigit\Etruscan\Services\KnowledgeChecker;
 use WellDigit\Etruscan\Services\NodeGraphBuilder;
+use WellDigit\Etruscan\Services\RuleBaseline;
+use WellDigit\Etruscan\Services\RuleChecker;
 use WellDigit\Etruscan\Services\StructuralMapChecker;
 use WellDigit\Etruscan\Services\UnresolvedAttributeChecker;
 use WellDigit\Etruscan\Services\VocabularyChecker;
@@ -24,10 +26,11 @@ use WellDigit\Etruscan\Utilities\EtruscanConfig;
 /**
  * Audits the map for the mistakes annotations invite: duplicate aliases,
  * off-vocabulary axis values, dangling wikilinks, and an exported index that
- * has fallen behind the notes it indexes.
+ * has fallen behind the notes it indexes; then the knowledge bound to the
+ * code, and the rules it declares.
  */
 #[Description('Check source-to-map drift, scan diagnostics, vocabulary, links and exported content')]
-#[Signature('etruscan:check {--strict : Fail on warnings too, not just errors} {--fresh : Require generated structure to match current source, including a missing vault}')]
+#[Signature('etruscan:check {--strict : Fail on warnings too, not just errors} {--fresh : Require generated structure to match current source, including a missing vault} {--baseline : Accept every current rule violation into the baseline, so only new ones fail}')]
 #[\EtruscanNode('etruscan-check')]
 #[\EtruscanLayer('command')]
 #[\EtruscanContext('check')]
@@ -44,6 +47,8 @@ final class EtruscanCheckCommand extends Command
         StructuralMapChecker $structuralMapChecker,
         UnresolvedAttributeChecker $unresolvedAttributeChecker,
         KnowledgeChecker $knowledgeChecker,
+        RuleChecker $ruleChecker,
+        RuleBaseline $ruleBaseline,
     ): int {
         $scannedFolders = EtruscanConfig::scannedFolders();
         $vaultPath = EtruscanConfig::vaultPath();
@@ -54,7 +59,20 @@ final class EtruscanCheckCommand extends Command
 
         $scannedClasses = $codebaseScanner($scannedFolders);
 
+        if ($this->option('baseline')) {
+            $ruleChecker($scannedClasses);
+            $ruleBaseline->write($ruleChecker->violations);
+            $this->info(sprintf('Wrote %d rule violation(s) to %s', count($ruleChecker->violations), RuleBaseline::path()));
+        }
+
+        $ruleFindings = $ruleChecker($scannedClasses);
+
+        if ($ruleChecker->baselined > 0) {
+            $this->line(sprintf('  %d known rule violation(s) accepted by the baseline in %s', $ruleChecker->baselined, RuleBaseline::path()));
+        }
+
         $findings = [
+            ...$ruleFindings,
             ...$codebaseScanner->manifestFindings,
             ...$knowledgeChecker($scannedClasses),
             ...$duplicateAliasChecker($scannedClasses),

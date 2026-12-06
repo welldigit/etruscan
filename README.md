@@ -187,6 +187,24 @@ Refunds are capped at the captured amount, never the authorised one.
 
 **Findings from agents.** The `record-finding` tool lets an agent save what it learned the hard way (a trap, a constraint the code does not explain) as `knowledge/findings/<id>.md`, bound to the classes it is about and marked `agent-proposed`. It arrives in your diff like any other file; `etruscan:approve` accepts it. The `etruscan-knowledge` skill tells agents when to read knowledge, how far to trust it and when to record a finding. `etruscan:usage` lists knowledge no agent looked up in the window, as candidates to prune, merge or retitle.
 
+**Rules.** A `type: rule` entry is an architecture constraint `etruscan:check` enforces against the references the scan found:
+
+```markdown
+---
+id: controllers-use-actions
+type: rule
+title: Controllers delegate writes to actions
+from: { kind: controller }
+forbid: { kind: model }
+unless: { domain: admin }   # optional: exempt these sources
+severity: error             # or warning
+---
+
+Controllers stay thin so every write path goes through one tested action.
+```
+
+A selector is a map of `class` (FQCN globs, as in the manifest), `kind` or any axis; every key must match, and a list matches any of its values. A violation names both classes and the rule. To switch a rule on in a codebase that already breaks it, run `php artisan etruscan:check --baseline` once: today's violations go to `{vault}/rules-baseline.json` (commit it), only new ones fail, and check asks you to re-run `--baseline` when fixed ones can leave the file. `lookup-node` lists the rules a class must follow, so an agent sees the constraint before it changes the code.
+
 ## Identity and axes
 
 `#[\EtruscanNode('alias')]` marks a class as a node — that part is fixed. The **alias is the permanent name** of a node: it keys the file, the wikilinks, and the human notes. Every other dimension is an **axis**, a lens you can reshape at any time. Swap the whole taxonomy and regenerate: the graph reorganizes around the same stable nodes without losing a note, a link, or a human's words.

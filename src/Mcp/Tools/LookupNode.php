@@ -256,8 +256,18 @@ final class LookupNode extends Tool
      */
     private function knowledgeSection(array $references): array
     {
-        $lines = $this->knowledgeLens->aboutLines($references);
+        $knowledge = $this->knowledgeLens->aboutLines($references);
+        $rules = $this->knowledgeLens->ruleLines($references);
+        $lines = [];
 
-        return $lines === [] ? [] : ['', 'Knowledge about this class (lookup-node takes the id):', ...$lines];
+        if ($knowledge !== []) {
+            $lines = ['', 'Knowledge about this class (lookup-node takes the id):', ...$knowledge];
+        }
+
+        if ($rules !== []) {
+            $lines = [...$lines, '', 'Rules this class must follow (etruscan:check enforces them):', ...$rules];
+        }
+
+        return $lines;
     }
 }
