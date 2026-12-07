@@ -7,14 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Etruscan moves from "a map of annotated classes" to a **Code Inventory** with **Knowledge as Code** bound to it: every class in the scanned roots is known and classified without touching the code; specs, decisions, findings, rules and terms live as reviewed markdown tied to those classes and checked for drift; tests and git history add evidence; and the always-loaded index stays within a token budget.
+## [1.5.0] - 2026-12-07
 
-### Added
+Etruscan moves from "a map of annotated classes" to a **Code Inventory** with **Knowledge as Code** bound to it: every class in the scanned roots is known and classified without touching the code; specs, decisions, findings, rules and terms live as reviewed markdown tied to those classes and checked for drift; tests and git history add evidence; and the always-loaded index stays within a token budget. The whole concept is in [docs/CONCEPT.md](docs/CONCEPT.md).
 
-- **Test traces.** `etruscan:generate` writes `{vault}/.reports/traces.json`: for each item, the test files that name the class (a static read of `tests_path`) and, when `coverage_report` (`ETRUSCAN_COVERAGE`) points at a Clover report, its line coverage.
-- **History.** `etruscan:generate` reads the last `history_commits` (default 500, `ETRUSCAN_HISTORY_COMMITS`, 0 to switch off) commits with one `git log` and writes `{vault}/.reports/history.json`: changes, last change, author count (identities are never stored) and the items that usually change with it. Sweeping commits (more than 30 items) are left out of co-change.
-- **Evidence on cards.** `lookup-node` adds the test and history lines to node and inventory cards, each only when its report exists.
-- **`etruscan:hotspots`** lists the most-changed items beside their tests, coverage and bound knowledge: where the next spec or test pays off most.
+### Added: the Code Inventory
 
 - **The Code Inventory.** Every named class, interface, trait and enum in the scanned roots becomes an inventory item with a typed ID (`class:App\Models\Invoice`), written on every `etruscan:generate` to `{vault}/.reports/inventory.json`: kind, axes, alias, source path and outbound references. Like the reference index it is machine-local and rebuildable, and its schema uses no PHP-specific shapes.
 - **Kinds.** A resolver names what each class is in Laravel (model, controller, form request, resource, job, event, listener, policy, middleware, command, provider, mailable, notification, Livewire and view components, casts, scopes, validation rules, factories, seeders, actions, exceptions) from its parent chain, interfaces, traits, namespace and name. Ancestry is followed through the app's own base classes. No class is loaded.
@@ -22,6 +19,8 @@ Etruscan moves from "a map of annotated classes" to a **Code Inventory** with **
 - **Manifest checks.** `etruscan:check` and `etruscan:generate` report landmarks pointing at classes the scan did not find (an error), items and rules that match nothing, a class named as two landmarks, and a landmark alias that conflicts with the class's own `#[\EtruscanNode]` (the attribute wins). Editing the manifest marks map freshness stale until the next generation.
 - **The orientation budget.** `map.md` now opens with an inventory summary (item count, kinds, domains) and is capped by `orientation_budget` (default 1,500 tokens, `ETRUSCAN_ORIENTATION_BUDGET`, 0 to switch off). Over budget, descriptions are clipped, then left out, then landmark lines are capped per group, and the file says what was cut.
 - **The inventory through the map tools.** `lookup-node` accepts an FQCN or unique short class name and answers with an inventory card (kind, axes, references in both directions) for a class that has no note. `search-map` lists up to five matching inventory classes with no note beside its node matches, so a search for an unannotated class is no longer a miss.
+
+### Added: Knowledge as Code
 
 - **Knowledge as Code.** Markdown entries under `knowledge/` (`knowledge_path`, `ETRUSCAN_KNOWLEDGE`) with a typed frontmatter: `id`, `type` (spec, decision, finding, note, rule, term), `title`, `status`, `provenance` and `about`, the inventory items the entry is about. `etruscan:new` scaffolds one.
 - **Witnesses and freshness.** `etruscan:generate` stamps each `about` item's hash (public surface, or whole body with `strict: true`) into the entry once; when the code changes the entry reads as drifted until `etruscan:verify <id>` re-stamps it. `etruscan:check` reports broken references and malformed entries as errors, drifted and unstamped entries as warnings.
@@ -34,10 +33,19 @@ Etruscan moves from "a map of annotated classes" to a **Code Inventory** with **
 - **Pruning candidates.** `etruscan:usage` lists knowledge entries no agent looked up in the window (`unconsulted_knowledge` in `--json`).
 - **Witness hashes in the inventory.** Inventory items carry `surface` and `body` hashes and their declared `specs` (inventory schema version 2).
 
+### Added: evidence from tests and history
+
+- **Test traces.** `etruscan:generate` writes `{vault}/.reports/traces.json`: for each item, the test files that name the class (a static read of `tests_path`) and, when `coverage_report` (`ETRUSCAN_COVERAGE`) points at a Clover report, its line coverage.
+- **History.** `etruscan:generate` reads the last `history_commits` (default 500, `ETRUSCAN_HISTORY_COMMITS`, 0 to switch off) commits with one `git log` and writes `{vault}/.reports/history.json`: changes, last change, author count (identities are never stored) and the items that usually change with it. Sweeping commits (more than 30 items) are left out of co-change.
+- **Evidence on cards.** `lookup-node` adds the test and history lines to node and inventory cards, each only when its report exists.
+- **`etruscan:hotspots`** lists the most-changed items beside their tests, coverage and bound knowledge: where the next spec or test pays off most.
+
 ### Changed
 
 - `etruscan:export` scans the configured roots so the index carries the same inventory summary that `etruscan:generate` and `etruscan:check` compute.
 - New configuration keys: `manifest_path`, `knowledge_path`, `tests_path`, `coverage_report`, `history_commits` and `orientation_budget`.
+- The README is rewritten around the Code Inventory and Knowledge as Code, and `docs/CONCEPT.md` explains the concept end to end.
+- The Claude Code plugin ships the new `etruscan-knowledge` skill and moves to version 1.5.0.
 
 ## [1.4.0] - 2026-10-05
 
