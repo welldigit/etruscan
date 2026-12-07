@@ -616,11 +616,17 @@ test('a public constant, an enum case or a public property changing drifts the s
 
 test('a witness stamped before the surface covered constants, or in the other mode, is restamped rather than reported as drift', function () {
     knowledgeTuning($this->fixtureDirectory, '    public const int RUNS = 3;');
-    $scanned = collect(app(CodebaseScanner::class)([$this->fixtureDirectory]))->keyBy('fqcn');
+    $scanned = [];
+
+    foreach (app(CodebaseScanner::class)([$this->fixtureDirectory]) as $class) {
+        $scanned[$class->fqcn] = $class;
+    }
+
     $tuning = $scanned['Fixture\Knowledge\Tuning'];
+    $ledger = $scanned['Fixture\Knowledge\Ledger'];
 
     expect($tuning->legacySurfaceHash)->not->toBe($tuning->surfaceHash)
-        ->and($scanned['Fixture\Knowledge\Ledger']->legacySurfaceHash)->toBe($scanned['Fixture\Knowledge\Ledger']->surfaceHash);
+        ->and($ledger->legacySurfaceHash)->toBe($ledger->surfaceHash);
 
     // Stamped by 1.5, whose surface was the header and the methods only.
     knowledgeEntry($this->knowledgePath.'/specs/runs.md', "id: runs\ntype: spec\ntitle: Three runs\nabout: [Tuning]\nwitness:\n  \"Tuning\": {$tuning->legacySurfaceHash}");
