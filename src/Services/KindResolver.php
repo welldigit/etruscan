@@ -22,6 +22,10 @@ use Illuminate\Notifications\Notification;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\View\Component as ViewComponent;
+use Laravel\Mcp\Server;
+use Laravel\Mcp\Server\Prompt;
+use Laravel\Mcp\Server\Resource;
+use Laravel\Mcp\Server\Tool;
 use WellDigit\Etruscan\Payloads\ScannedClass;
 use WellDigit\Etruscan\Utilities\FqcnPattern;
 
@@ -40,7 +44,7 @@ use WellDigit\Etruscan\Utilities\FqcnPattern;
 #[\EtruscanNode('kind-resolver')]
 #[\EtruscanLayer('service')]
 #[\EtruscanContext('inventory')]
-final class KindResolver
+final readonly class KindResolver
 {
     /**
      * Framework types, most specific first: a FormRequest is also a Request,
@@ -69,10 +73,10 @@ final class KindResolver
         EventDispatchable::class => 'event',
         BusDispatchable::class => 'job',
         'Spatie\LaravelData\Data' => 'data',
-        'Laravel\Mcp\Server\Tool' => 'mcp-tool',
-        'Laravel\Mcp\Server\Resource' => 'mcp-resource',
-        'Laravel\Mcp\Server\Prompt' => 'mcp-prompt',
-        'Laravel\Mcp\Server' => 'mcp-server',
+        Tool::class => 'mcp-tool',
+        Resource::class => 'mcp-resource',
+        Prompt::class => 'mcp-prompt',
+        Server::class => 'mcp-server',
         'Laravel\Ai\Contracts\Agent' => 'ai-agent',
         'Throwable' => 'exception',
         'Exception' => 'exception',
@@ -97,7 +101,7 @@ final class KindResolver
         ['segment' => null, 'suffix' => 'Exception', 'kind' => 'exception'],
     ];
 
-    public function __construct(private readonly VendorAncestry $vendorAncestry = new VendorAncestry) {}
+    public function __construct(private VendorAncestry $vendorAncestry = new VendorAncestry) {}
 
     /**
      * @param  list<ScannedClass>  $scannedClasses

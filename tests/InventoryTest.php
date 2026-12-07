@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\File;
 use Laravel\Mcp\Request;
 use WellDigit\Etruscan\Mcp\Tools\LookupNode;
@@ -14,6 +15,7 @@ use WellDigit\Etruscan\Services\KindResolver;
 use WellDigit\Etruscan\Services\SourceFreshness;
 use WellDigit\Etruscan\Services\VendorAncestry;
 use WellDigit\Etruscan\Utilities\FqcnPattern;
+use WellDigit\Etruscan\Utilities\UsageLogPathResolver;
 
 function inventoryFixture(string $directory): void
 {
@@ -238,7 +240,7 @@ test('vendor ancestry is parsed from source, never loaded, through any depth of 
         ->and(class_exists('Acme\Middle', false))->toBeFalse();
 
     $scanned = new ScannedClass('Fixture\App\Queue\Worker', [], [], '/x.php', extendsFqcn: 'Acme\Base');
-    $kinds = new KindResolver($ancestry)([$scanned], ['Illuminate\Contracts\Queue\ShouldQueue' => 'queued']);
+    $kinds = new KindResolver($ancestry)([$scanned], [ShouldQueue::class => 'queued']);
 
     expect($kinds['fixture\app\queue\worker'])->toBe('queued');
 
@@ -269,7 +271,7 @@ test('lookup-node by fqcn or short name of a landmark returns its note, and usag
             ->not->toContain('no human has described this class');
     }
 
-    $log = WellDigit\Etruscan\Utilities\UsageLogPathResolver::resolve($this->vaultPath);
+    $log = UsageLogPathResolver::resolve($this->vaultPath);
     $subjects = [];
 
     foreach (array_filter(explode("\n", File::get($log))) as $line) {
