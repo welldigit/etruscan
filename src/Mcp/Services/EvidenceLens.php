@@ -52,16 +52,15 @@ final readonly class EvidenceLens
         $traces = $this->testTraceIndex->read($vaultPath);
 
         if ($traces !== null) {
-            $trace = $traces['items'][$item['id']] ?? ['tests' => [], 'coverage' => null];
-            $tests = $trace['tests'];
-            $line = $tests === []
-                ? 'tests: no test file names it'
-                : sprintf(
-                    'tests: %d file(s) name it (%s%s)',
-                    count($tests),
-                    implode(', ', array_slice($tests, 0, self::TEST_LIMIT)),
-                    count($tests) > self::TEST_LIMIT ? ', …' : '',
-                );
+            $trace = $traces['items'][$item['id']] ?? ['tests' => [], 'direct' => [], 'coverage' => null];
+            $direct = $trace['direct'];
+            $mentions = array_values(array_diff($trace['tests'], $direct));
+            $line = match (true) {
+                $direct !== [] && $mentions === [] => sprintf('tests: %s', $this->listed($direct)),
+                $direct !== [] => sprintf('tests: %s · also named by %d other test file(s)', $this->listed($direct), count($mentions)),
+                $mentions !== [] => sprintf('tests: no dedicated test; named by %d test file(s) (%s)', count($mentions), $this->listed($mentions)),
+                default => 'tests: no test file mirrors or names it',
+            };
 
             if ($trace['coverage'] !== null) {
                 $line .= sprintf(' · line coverage %s%%', $trace['coverage']);
@@ -99,5 +98,13 @@ final readonly class EvidenceLens
         }
 
         return $lines;
+    }
+
+    /**
+     * @param  list<string>  $files
+     */
+    private function listed(array $files): string
+    {
+        return implode(', ', array_slice($files, 0, self::TEST_LIMIT)).(count($files) > self::TEST_LIMIT ? sprintf(', … %d more', count($files) - self::TEST_LIMIT) : '');
     }
 }

@@ -60,7 +60,7 @@ final class LookupNode extends Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'alias' => $schema->string()->description('The node alias exactly as the map spells it — kebab-case, e.g. "monitor-create" — or, for any class in the inventory, its FQCN or unique short class name. Matching is exact; use search-map first if you are guessing.')->required(),
+            'alias' => $schema->string()->description('What to look up: a node alias exactly as the map spells it — kebab-case, e.g. "monitor-create" — a knowledge id, or, for any class in the inventory, its FQCN or unique short class name (a landmark found this way returns its note). Matching is exact; use search-map first if you are guessing.')->required(),
         ];
     }
 
@@ -83,6 +83,15 @@ final class LookupNode extends Tool
 
         $entry = $lookup['note'] === null ? $this->knowledgeLens->entry($alias) : null;
         $item = $lookup['note'] === null && $entry === null ? $this->inventoryIndex->find(EtruscanConfig::vaultPath(), $alias) : null;
+
+        // A class asked for by FQCN or short name that is also a landmark is
+        // answered with its note, which holds the human description, and
+        // counted under its alias so usage sees one node, not two.
+        if ($item !== null && $item['alias'] !== null && isset($notesByAlias[$item['alias']])) {
+            $alias = $item['alias'];
+            $lookup = ['note' => $notesByAlias[$alias], 'suggestions' => []];
+            $item = null;
+        }
 
         $card = match (true) {
             $entry !== null => $this->knowledgeLens->render($entry),
@@ -110,7 +119,7 @@ final class LookupNode extends Tool
                 ? ''
                 : ' Closest aliases: '.implode(', ', $lookup['suggestions']).'.';
 
-            $text = 'No node ['.$alias.'] on the map.'.$suggestions.' If this class should be on the map, annotate it with #[\\EtruscanNode(\'alias\')] — the leading backslash points at the global attribute — and regenerate.';
+            $text = 'No node ['.$alias.'] on the map.'.$suggestions.' If this class should be on the map, name it a landmark in etruscan.php (or annotate it with #[\\EtruscanNode(\'alias\')]) and regenerate.';
 
             $text .= "\n\n".$this->mapReader->freshnessNotice();
 

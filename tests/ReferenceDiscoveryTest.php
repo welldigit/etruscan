@@ -364,3 +364,28 @@ test('a stale map does not report an orphan count from the outdated index', func
     expect($mapReader->freshnessStatus())->toBe('stale')
         ->and($mapReader->freshnessNotice())->not->toContain('kept for their human words');
 });
+
+test('evidence groups repeated uses of one target from one caller and file, and shows paths relative to the app', function () {
+    File::put($this->fixtureDirectory.'/Engine.php', <<<'SOURCE'
+        <?php
+        namespace Discovery;
+        use WellDigit\Etruscan\Attributes\EtruscanNode;
+        #[EtruscanNode('engine')]
+        enum Engine: string { case A = 'a'; case B = 'b'; case C = 'c'; }
+        SOURCE);
+    File::put($this->fixtureDirectory.'/Resolver.php', <<<'SOURCE'
+        <?php
+        namespace Discovery;
+        final class Resolver {
+            public function all(): array { return [Engine::A, Engine::B, Engine::C]; }
+        }
+        SOURCE);
+
+    app()->setBasePath(dirname($this->fixtureDirectory));
+    $this->artisan('etruscan:generate')->assertSuccessful();
+    $text = (string) app(TraceNode::class)->handle(new Request(['alias' => 'engine', 'direction' => 'in']))->content();
+
+    expect($text)->toContain('showing 1 of 1 occurrences')
+        ->toContain('Discovery\Resolver (unannotated) -> Discovery\Engine [class-constant] at '.basename($this->fixtureDirectory).'/Resolver.php:4 (+2 more in the file)')
+        ->not->toContain($this->fixtureDirectory.'/Resolver.php');
+});

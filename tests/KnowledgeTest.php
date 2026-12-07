@@ -585,3 +585,131 @@ test('rule selectors match classes, kinds and axes, and reject malformed shapes'
         ->and(RuleSelector::parse(['kind' => [1]]))->toBeNull()
         ->and(RuleSelector::parse(['kind' => ['a' => 'b']]))->toBeNull();
 });
+
+function knowledgeTuning(string $directory, string $members): void
+{
+    File::put($directory.'/Tuning.php', "<?php\n\nnamespace Fixture\\Knowledge;\n\nfinal class Tuning\n{\n{$members}\n\n    public function runs(): int\n    {\n        return self::RUNS;\n    }\n}\n");
+    File::put($directory.'/State.php', "<?php\n\nnamespace Fixture\\Knowledge;\n\nenum State: string\n{\n    case Open = 'open';\n    case Closed = 'closed';\n}\n");
+}
+
+test('a public constant, an enum case or a public property changing drifts the specs about them; a private one does not', function () {
+    knowledgeTuning($this->fixtureDirectory, "    public const int RUNS = 3;\n    private const int SECRET = 1;\n    public int \$limit = 10;");
+    knowledgeEntry($this->knowledgePath.'/specs/runs.md', "id: runs\ntype: spec\ntitle: Three runs per prompt\nabout: [Tuning, State]");
+
+    $this->artisan('etruscan:generate')->assertSuccessful();
+    $this->artisan('etruscan:check')->doesntExpectOutputToContain('Knowledge [runs]');
+
+    knowledgeTuning($this->fixtureDirectory, "    public const int RUNS = 3;\n    private const int SECRET = 2;\n    public int \$limit = 10;");
+    $this->artisan('etruscan:check')->doesntExpectOutputToContain('Knowledge [runs] has drifted');
+
+    knowledgeTuning($this->fixtureDirectory, "    public const int RUNS = 4;\n    private const int SECRET = 2;\n    public int \$limit = 10;");
+    $this->artisan('etruscan:check')->expectsOutputToContain('Knowledge [runs] has drifted: Tuning changed');
+
+    $this->artisan('etruscan:verify', ['id' => 'runs'])->assertSuccessful();
+    knowledgeTuning($this->fixtureDirectory, "    public const int RUNS = 4;\n    private const int SECRET = 2;\n    public int \$limit = 15;");
+    $this->artisan('etruscan:check')->expectsOutputToContain('Knowledge [runs] has drifted: Tuning changed');
+
+    $this->artisan('etruscan:verify', ['id' => 'runs'])->assertSuccessful();
+    File::put($this->fixtureDirectory.'/State.php', "<?php\n\nnamespace Fixture\\Knowledge;\n\nenum State: string\n{\n    case Open = 'open';\n    case Closed = 'closed';\n    case Dominant = 'dominant';\n}\n");
+    $this->artisan('etruscan:check')->expectsOutputToContain('Knowledge [runs] has drifted: State changed');
+});
+
+test('a witness stamped before the surface covered constants, or in the other mode, is restamped rather than reported as drift', function () {
+    knowledgeTuning($this->fixtureDirectory, '    public const int RUNS = 3;');
+    $scanned = collect(app(CodebaseScanner::class)([$this->fixtureDirectory]))->keyBy('fqcn');
+    $tuning = $scanned['Fixture\Knowledge\Tuning'];
+
+    expect($tuning->legacySurfaceHash)->not->toBe($tuning->surfaceHash)
+        ->and($scanned['Fixture\Knowledge\Ledger']->legacySurfaceHash)->toBe($scanned['Fixture\Knowledge\Ledger']->surfaceHash);
+
+    // Stamped by 1.5, whose surface was the header and the methods only.
+    knowledgeEntry($this->knowledgePath.'/specs/runs.md', "id: runs\ntype: spec\ntitle: Three runs\nabout: [Tuning]\nwitness:\n  \"Tuning\": {$tuning->legacySurfaceHash}");
+    // Stamped in surface mode, then switched to strict without a code change.
+    knowledgeEntry($this->knowledgePath.'/specs/strict.md', "id: strict\ntype: spec\ntitle: Strict now\nstrict: true\nabout: [Tuning]\nwitness:\n  \"Tuning\": {$tuning->surfaceHash}");
+    // Stamped in strict mode, then switched back.
+    knowledgeEntry($this->knowledgePath.'/specs/loose.md', "id: loose\ntype: spec\ntitle: Loose now\nabout: [Tuning]\nwitness:\n  \"Tuning\": {$tuning->bodyHash}");
+
+    $this->artisan('etruscan:check')
+        ->doesntExpectOutputToContain('has drifted')
+        ->expectsOutputToContain('Knowledge [runs] has no witness yet for Tuning')
+        ->expectsOutputToContain('Knowledge [strict] has no witness yet for Tuning')
+        ->expectsOutputToContain('Knowledge [loose] has no witness yet for Tuning');
+
+    $this->artisan('etruscan:generate')->expectsOutputToContain('Stamped witnesses on 3 knowledge entr')->assertSuccessful();
+
+    $entries = app(KnowledgeBase::class)();
+
+    expect($entries['runs']->witness)->toBe(['Tuning' => $tuning->surfaceHash])
+        ->and($entries['strict']->witness)->toBe(['Tuning' => $tuning->bodyHash])
+        ->and($entries['loose']->witness)->toBe(['Tuning' => $tuning->surfaceHash]);
+
+    $this->artisan('etruscan:check')->doesntExpectOutputToContain('has drifted')->doesntExpectOutputToContain('no witness yet');
+});
+
+test('a rule a YAML formatter spread over several lines is read as written', function () {
+    knowledgeEntry($this->knowledgePath.'/rules/ledger.md', implode("\n", [
+        'id: ledger-no-refunds',
+        'type: rule',
+        'title: The ledger never calls refunds',
+        'from:',
+        '  {',
+        '    class: Fixture\Knowledge\Ledger,',
+        '    kind: [class],',
+        '  }',
+        'forbid: {',
+        '    kind: [class, model],',
+        '    class:',
+        '      [',
+        '        "**\Refunds",',
+        "        '**\Nothing',",
+        '      ],',
+        '  }',
+        'witness:',
+        '  "Ledger": abc',
+    ]));
+
+    $entry = app(KnowledgeBase::class)()['ledger-no-refunds'];
+
+    expect($entry->frontmatter['from'])->toBe(['class' => 'Fixture\Knowledge\Ledger', 'kind' => ['class']])
+        ->and($entry->frontmatter['forbid'])->toBe(['kind' => ['class', 'model'], 'class' => ['**\Refunds', '**\Nothing']])
+        ->and($entry->witness)->toBe(['Ledger' => 'abc']);
+
+    $this->artisan('etruscan:check')
+        ->expectsOutputToContain('Rule [ledger-no-refunds] The ledger never calls refunds: Fixture\Knowledge\Ledger (class) references Fixture\Knowledge\Refunds (class).')
+        ->assertFailed();
+});
+
+test('a selector value with stray brackets or commas is malformed, and a selector matching nothing warns', function () {
+    expect(RuleSelector::parse(['tier' => 'infrastructure,']))->toBeNull()
+        ->and(RuleSelector::parse(['kind' => '[class, ai-agent],']))->toBeNull()
+        ->and(RuleSelector::parse(['kind' => ['{class}']]))->toBeNull();
+
+    // What a multi-line map looked like to the parser before it read them.
+    knowledgeEntry($this->knowledgePath.'/rules/garbled.md', "id: garbled\ntype: rule\ntitle: Garbled\nfrom: { class: Fixture\\Knowledge\\Ledger }\nforbid:\n  tier: infrastructure,\n  kind: [class],");
+
+    $this->artisan('etruscan:check')
+        ->expectsOutputToContain('Rule [garbled] needs a from and a forbid selector')
+        ->assertFailed();
+
+    File::delete($this->knowledgePath.'/rules/garbled.md');
+    knowledgeEntry($this->knowledgePath.'/rules/typo.md', "id: typo\ntype: rule\ntitle: Typo\nfrom: { class: Fixture\\Knowledge\\Ledgr }\nforbid: { kind: controller }");
+
+    $this->artisan('etruscan:check')
+        ->expectsOutputToContain('Rule [typo] checks nothing: its from selector (class Fixture\Knowledge\Ledgr) matches no scanned class.')
+        ->expectsOutputToContain('Rule [typo] checks nothing: its forbid selector (kind controller) matches no scanned class.')
+        ->assertSuccessful();
+});
+
+test('an agent-proposed rule only warns until a person approves it', function () {
+    ledgerRule($this->knowledgePath.'/rules/ledger.md', "\nprovenance: agent-proposed");
+
+    $this->artisan('etruscan:check')
+        ->expectsOutputToContain('The rule is agent-proposed, so this only warns; php artisan etruscan:approve ledger-no-refunds enforces it.')
+        ->assertSuccessful();
+
+    $this->artisan('etruscan:approve', ['id' => 'ledger-no-refunds'])->assertSuccessful();
+
+    $this->artisan('etruscan:check')
+        ->doesntExpectOutputToContain('agent-proposed')
+        ->assertFailed();
+});

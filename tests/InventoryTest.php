@@ -10,7 +10,9 @@ use WellDigit\Etruscan\Payloads\CheckFinding;
 use WellDigit\Etruscan\Payloads\ScannedClass;
 use WellDigit\Etruscan\Services\CodebaseScanner;
 use WellDigit\Etruscan\Services\InventoryIndex;
+use WellDigit\Etruscan\Services\KindResolver;
 use WellDigit\Etruscan\Services\SourceFreshness;
+use WellDigit\Etruscan\Services\VendorAncestry;
 use WellDigit\Etruscan\Utilities\FqcnPattern;
 
 function inventoryFixture(string $directory): void
@@ -193,6 +195,89 @@ test('axes come from rules, the most specific rule wins, and items and attribute
         ->and($axes['Fixture\App\Domain\Billing\Actions\VoidInvoice'])->toBe(['domain' => ['payments'], 'layer' => ['action']])
         ->and($axes['Fixture\App\Support\Legacy'])->toBe(['domain' => ['billing'], 'layer' => ['service']])
         ->and($axes['Fixture\App\Models\Invoice'])->toBe([]);
+});
+
+test('kinds follow vendor ancestry past the scan: an auth user is a model, a horizon provider a provider', function () {
+    $files = [
+        'Models/User.php' => "<?php\nnamespace Fixture\\App\\Models;\nfinal class User extends \\Illuminate\\Foundation\\Auth\\User {}\n",
+        'Collections/InvoiceCollection.php' => "<?php\nnamespace Fixture\\App\\Collections;\nfinal class InvoiceCollection extends \\Illuminate\\Database\\Eloquent\\Collection {}\n",
+        'Mcp/ListInvoices.php' => "<?php\nnamespace Fixture\\App\\Mcp;\nfinal class ListInvoices extends \\Laravel\\Mcp\\Server\\Tool {}\n",
+        'Mcp/BillingServer.php' => "<?php\nnamespace Fixture\\App\\Mcp;\nfinal class BillingServer extends \\Laravel\\Mcp\\Server {}\n",
+        'Agents/InvoiceAgent.php' => "<?php\nnamespace Fixture\\App\\Agents;\nfinal class InvoiceAgent implements \\Laravel\\Ai\\Contracts\\Agent {}\n",
+    ];
+
+    foreach ($files as $path => $contents) {
+        File::ensureDirectoryExists(dirname($this->fixtureDirectory.'/'.$path));
+        File::put($this->fixtureDirectory.'/'.$path, $contents);
+    }
+
+    $byFqcn = inventoryByFqcn(app(CodebaseScanner::class)([$this->fixtureDirectory]));
+
+    expect($byFqcn['Fixture\App\Models\User']->kind)->toBe('model')
+        ->and($byFqcn['Fixture\App\Collections\InvoiceCollection']->kind)->toBe('collection')
+        ->and($byFqcn['Fixture\App\Mcp\ListInvoices']->kind)->toBe('mcp-tool')
+        ->and($byFqcn['Fixture\App\Mcp\BillingServer']->kind)->toBe('mcp-server')
+        ->and($byFqcn['Fixture\App\Agents\InvoiceAgent']->kind)->toBe('ai-agent');
+});
+
+test('vendor ancestry is parsed from source, never loaded, through any depth of parents, interfaces and traits', function () {
+    $vendor = $this->fixtureDirectory.'-vendor';
+    File::ensureDirectoryExists($vendor);
+    File::put($vendor.'/Base.php', "<?php\nnamespace Acme;\nabstract class Base extends Middle implements Marker { use Helps; }\n");
+    File::put($vendor.'/Middle.php', "<?php\nnamespace Acme;\n// Loading this would fatal: the parent does not exist.\nabstract class Middle extends \\Missing\\Nowhere implements \\Illuminate\\Contracts\\Queue\\ShouldQueue {}\n");
+    File::put($vendor.'/Marker.php', "<?php\nnamespace Acme;\ninterface Marker extends Deeper {}\n");
+    File::put($vendor.'/Broken.php', '<?php this is not php');
+
+    $files = ['Acme\Base' => 'Base.php', 'Acme\Middle' => 'Middle.php', 'Acme\Marker' => 'Marker.php', 'Acme\Broken' => 'Broken.php'];
+    $ancestry = new VendorAncestry(static fn (string $fqcn): ?string => isset($files[$fqcn]) ? $vendor.'/'.$files[$fqcn] : null);
+
+    expect(array_keys($ancestry->of('Acme\Base')))->toEqualCanonicalizing([
+        'acme\middle', 'acme\marker', 'acme\helps', 'missing\nowhere', 'illuminate\contracts\queue\shouldqueue', 'acme\deeper',
+    ])->and($ancestry->of('Acme\Broken'))->toBe([])
+        ->and($ancestry->of('Acme\Unknown'))->toBe([])
+        ->and(class_exists('Acme\Middle', false))->toBeFalse();
+
+    $scanned = new ScannedClass('Fixture\App\Queue\Worker', [], [], '/x.php', extendsFqcn: 'Acme\Base');
+    $kinds = new KindResolver($ancestry)([$scanned], ['Illuminate\Contracts\Queue\ShouldQueue' => 'queued']);
+
+    expect($kinds['fixture\app\queue\worker'])->toBe('queued');
+
+    File::deleteDirectory($vendor);
+});
+
+test('manifest kinds also take class globs, the most specific winning, for classes with no base type', function () {
+    File::ensureDirectoryExists($this->fixtureDirectory.'/Domain/Billing/Queries');
+    File::put($this->fixtureDirectory.'/Domain/Billing/Queries/OpenInvoices.php', "<?php\nnamespace Fixture\\App\\Domain\\Billing\\Queries;\nfinal class OpenInvoices {}\n");
+    File::put($this->fixtureDirectory.'/Domain/Billing/Queries/OverdueInvoices.php', "<?php\nnamespace Fixture\\App\\Domain\\Billing\\Queries;\nfinal class OverdueInvoices {}\n");
+    File::put($this->manifestPath, "<?php\n\nreturn ['kinds' => ['**\\\\Queries\\\\*' => 'query', '**\\\\Queries\\\\Overdue*' => 'report']];\n");
+
+    $byFqcn = inventoryByFqcn(app(CodebaseScanner::class)([$this->fixtureDirectory]));
+
+    expect($byFqcn['Fixture\App\Domain\Billing\Queries\OpenInvoices']->kind)->toBe('query')
+        ->and($byFqcn['Fixture\App\Domain\Billing\Queries\OverdueInvoices']->kind)->toBe('report')
+        ->and($byFqcn['Fixture\App\Domain\Billing\Contracts\Gateway']->kind)->toBe('interface');
+});
+
+test('lookup-node by fqcn or short name of a landmark returns its note, and usage counts it under the alias', function () {
+    $this->artisan('etruscan:generate')->assertSuccessful();
+
+    $lookup = fn (string $name): string => (string) app(LookupNode::class)->handle(new Request(['alias' => $name]))->content();
+
+    foreach (['CreateInvoice', 'Fixture\App\Domain\Billing\Actions\CreateInvoice', 'create-invoice'] as $name) {
+        expect($lookup($name))->toContain('create-invoice')
+            ->toContain('alias: create-invoice')
+            ->not->toContain('no human has described this class');
+    }
+
+    $log = WellDigit\Etruscan\Utilities\UsageLogPathResolver::resolve($this->vaultPath);
+    $subjects = [];
+
+    foreach (array_filter(explode("\n", File::get($log))) as $line) {
+        $event = json_decode($line, true);
+        $subjects[] = is_array($event) && is_string($event['subject'] ?? null) ? $event['subject'] : '';
+    }
+
+    expect(array_values(array_unique($subjects)))->toBe(['create-invoice']);
 });
 
 test('a manifest landmark becomes a node with a note, exactly like an attributed class', function () {

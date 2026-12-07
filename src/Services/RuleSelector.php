@@ -38,6 +38,14 @@ final class RuleSelector
                 return null;
             }
 
+            // Brackets or a trailing comma left in a value mean the YAML was
+            // not read as written; matching on it would silently match nothing.
+            foreach ($list as $item) {
+                if (preg_match('/[\[\]{}]|,\s*$/', $item) === 1) {
+                    return null;
+                }
+            }
+
             /** @var list<string> $list */
             $selector[strtolower((string) $key)] = $list;
         }

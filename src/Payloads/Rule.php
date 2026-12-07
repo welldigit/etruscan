@@ -10,7 +10,8 @@ use WellDigit\Etruscan\Services\RuleSelector;
 
 /**
  * An architecture rule kept as knowledge: items matching `from` must not
- * reference items matching `forbid`, except sources matching `unless`.
+ * reference items matching `forbid`, except sources matching `unless`. A
+ * rule an agent proposed only warns until a person approves it.
  *
  * @phpstan-import-type Selector from RuleSelector
  */
@@ -31,6 +32,7 @@ final readonly class Rule
         public array $forbid,
         public ?array $unless,
         public CheckSeverity $severity,
+        public bool $proposed = false,
     ) {}
 
     /**
@@ -57,6 +59,7 @@ final readonly class Rule
             forbid: $forbid,
             unless: RuleSelector::parse($entry->frontmatter['unless'] ?? null),
             severity: ($entry->frontmatter['severity'] ?? null) === 'warning' ? CheckSeverity::Warning : CheckSeverity::Error,
+            proposed: ! $entry->provenance->trusted(),
         );
     }
 

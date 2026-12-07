@@ -19,9 +19,10 @@ final readonly class ScannedClass
      * @param  list<ReferenceEvidence>  $evidence  Class-scoped usage locations in sourcePath.
      * @param  string  $declaration  What the source declares: class, interface, trait or enum.
      * @param  string  $kind  What the item is in its framework — model, controller, job… — or the declaration when unknown.
-     * @param  string  $surfaceHash  Hash of what callers see: the declaration line and public method signatures.
+     * @param  string  $surfaceHash  Hash of what callers see: the declaration line, public method signatures, public constants, enum cases and public properties.
      * @param  string  $bodyHash  Hash of the whole class source.
      * @param  list<string>  $specs  Spec ids the class or its methods declare with #[\EtruscanSpec].
+     * @param  string  $legacySurfaceHash  The surface hash as 1.5 computed it (declaration and methods only), so a witness stamped then can be restamped instead of reported as drift.
      */
     public function __construct(
         public string $fqcn,
@@ -36,6 +37,7 @@ final readonly class ScannedClass
         public string $surfaceHash = '',
         public string $bodyHash = '',
         public array $specs = [],
+        public string $legacySurfaceHash = '',
     ) {}
 
     /**
@@ -65,6 +67,7 @@ final readonly class ScannedClass
             surfaceHash: $this->surfaceHash,
             bodyHash: $this->bodyHash,
             specs: $this->specs,
+            legacySurfaceHash: $this->legacySurfaceHash,
         );
     }
 

@@ -71,7 +71,7 @@ final class EtruscanHotspotsCommand extends Command
                 $id,
                 $change['changes'],
                 $change['last'],
-                $trace === null ? 0 : count($trace['tests']),
+                $trace === null ? 0 : count($trace['direct']),
                 $trace === null || $trace['coverage'] === null ? '-' : $trace['coverage'].'%',
                 $knowledge[$id] ?? 0,
             ];

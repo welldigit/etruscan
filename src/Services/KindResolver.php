@@ -7,10 +7,12 @@ namespace WellDigit\Etruscan\Services;
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Scope;
 use Illuminate\Database\Seeder;
+use Illuminate\Foundation\Auth\User as AuthUser;
 use Illuminate\Foundation\Bus\Dispatchable as BusDispatchable;
 use Illuminate\Foundation\Events\Dispatchable as EventDispatchable;
 use Illuminate\Foundation\Http\FormRequest;
@@ -21,6 +23,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\View\Component as ViewComponent;
 use WellDigit\Etruscan\Payloads\ScannedClass;
+use WellDigit\Etruscan\Utilities\FqcnPattern;
 
 /**
  * Says what each scanned class is in its framework — model, controller, job —
@@ -28,8 +31,11 @@ use WellDigit\Etruscan\Payloads\ScannedClass;
  * used traits, the namespace and the class name. No class is loaded.
  *
  * Ancestry is followed through scanned classes, so an app's own abstract
- * base controller still leads to the framework's, and a manifest's `kinds`
- * map is consulted first so a project can teach it base classes of its own.
+ * base controller still leads to the framework's, and on through vendor
+ * classes, whose source files are parsed (not loaded), so App\Models\User
+ * reaches Model through Illuminate\Foundation\Auth\User. A manifest's
+ * `kinds` map is consulted first, so a project can teach it base classes of
+ * its own, or whole namespaces with a class glob such as `**\Queries\*`.
  */
 #[\EtruscanNode('kind-resolver')]
 #[\EtruscanLayer('service')]
@@ -44,6 +50,8 @@ final class KindResolver
      */
     public const array FRAMEWORK_TYPES = [
         FormRequest::class => 'form-request',
+        EloquentCollection::class => 'collection',
+        AuthUser::class => 'model',
         JsonResource::class => 'resource',
         Factory::class => 'factory',
         Model::class => 'model',
@@ -61,6 +69,11 @@ final class KindResolver
         EventDispatchable::class => 'event',
         BusDispatchable::class => 'job',
         'Spatie\LaravelData\Data' => 'data',
+        'Laravel\Mcp\Server\Tool' => 'mcp-tool',
+        'Laravel\Mcp\Server\Resource' => 'mcp-resource',
+        'Laravel\Mcp\Server\Prompt' => 'mcp-prompt',
+        'Laravel\Mcp\Server' => 'mcp-server',
+        'Laravel\Ai\Contracts\Agent' => 'ai-agent',
         'Throwable' => 'exception',
         'Exception' => 'exception',
         'Error' => 'exception',
@@ -84,9 +97,11 @@ final class KindResolver
         ['segment' => null, 'suffix' => 'Exception', 'kind' => 'exception'],
     ];
 
+    public function __construct(private readonly VendorAncestry $vendorAncestry = new VendorAncestry) {}
+
     /**
      * @param  list<ScannedClass>  $scannedClasses
-     * @param  array<string, string>  $extraTypes  Manifest `kinds`: type FQCN => kind, checked before the defaults.
+     * @param  array<string, string>  $extraTypes  Manifest `kinds`: type FQCN, or a class glob containing `*`, => kind; checked before the defaults.
      * @return array<string, string> Lower-cased FQCN => kind.
      */
     public function __invoke(array $scannedClasses, array $extraTypes = []): array
@@ -98,10 +113,20 @@ final class KindResolver
         }
 
         $types = [];
+        $patterns = [];
 
         foreach ($extraTypes as $type => $kind) {
+            if (str_contains($type, '*')) {
+                $patterns[$type] = $kind;
+
+                continue;
+            }
+
             $types[strtolower(ltrim($type, '\\'))] = $kind;
         }
+
+        // The most specific glob decides, as manifest rules do.
+        uksort($patterns, static fn (string $first, string $second): int => FqcnPattern::specificity($second) <=> FqcnPattern::specificity($first));
 
         foreach (self::FRAMEWORK_TYPES as $type => $kind) {
             $types[strtolower($type)] ??= $kind;
@@ -110,7 +135,7 @@ final class KindResolver
         $kinds = [];
 
         foreach ($scannedClasses as $scannedClass) {
-            $kinds[strtolower($scannedClass->fqcn)] = $this->resolve($scannedClass, $byFqcn, $types);
+            $kinds[strtolower($scannedClass->fqcn)] = $this->resolve($scannedClass, $byFqcn, $types, $patterns);
         }
 
         return $kinds;
@@ -119,11 +144,18 @@ final class KindResolver
     /**
      * @param  array<string, ScannedClass>  $byFqcn
      * @param  array<string, string>  $types
+     * @param  array<string, string>  $patterns  Manifest class globs => kind, most specific first.
      */
-    private function resolve(ScannedClass $scannedClass, array $byFqcn, array $types): string
+    private function resolve(ScannedClass $scannedClass, array $byFqcn, array $types, array $patterns): string
     {
         if ($scannedClass->declaration !== 'class') {
             return $scannedClass->declaration;
+        }
+
+        foreach ($patterns as $pattern => $kind) {
+            if (FqcnPattern::matches($pattern, $scannedClass->fqcn)) {
+                return $kind;
+            }
         }
 
         $lineage = $this->lineage($scannedClass, $byFqcn);
@@ -152,8 +184,8 @@ final class KindResolver
 
     /**
      * Every parent, interface and trait reachable from the class, following
-     * scanned parents upward. The chain stops at the first class outside the
-     * scan, which is kept: that is where the framework type usually sits.
+     * scanned parents upward and then, from the first class outside the scan,
+     * the vendor ancestry of every type collected.
      *
      * @param  array<string, ScannedClass>  $byFqcn
      * @return array<string, true> Lower-cased FQCNs.
@@ -180,6 +212,12 @@ final class KindResolver
             $parent = strtolower(ltrim($current->extendsFqcn, '\\'));
             $lineage[$parent] = true;
             $current = $byFqcn[$parent] ?? null;
+        }
+
+        foreach (array_keys($lineage) as $type) {
+            if (! isset($byFqcn[$type])) {
+                $lineage += $this->vendorAncestry->of($type);
+            }
         }
 
         return $lineage;
