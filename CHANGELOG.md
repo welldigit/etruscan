@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Fixes from the first pilot of 1.5 on a production Laravel app.
+## [1.6.0] - 2026-12-08
+
+Fixes from the first pilot of 1.5 on a production Laravel app, and less noise in what agents load: git history is off until it is worth reading, and the MCP tool descriptions are half as long.
+
+### Added
+
+- **Manifest `kinds` accept class globs** (`'**\Queries\*' => 'query'`) for classes that share a folder but no base type; the most specific glob wins.
 
 ### Fixed
 
@@ -25,7 +31,6 @@ Fixes from the first pilot of 1.5 on a production Laravel app.
 - **Git history is opt-in.** `history_commits` now defaults to `0`. On a young repository the change counts and co-change pairs were noise; set it (500 is a good start) once the history is worth reading.
 - **The MCP tool descriptions are about half as long** (about 860 tokens instead of 1,750 on every request). The detail stays in the responses, where it costs nothing until a tool is called.
 - **The README's example rule no longer misfires.** "Controllers never reference models" fired on every route-model binding; the example now keeps domain code out of the HTTP layer and explains why references can't tell reads from writes.
-- **Manifest `kinds` accept class globs** (`'**\Queries\*' => 'query'`) for classes that share a folder but no base type; the most specific glob wins.
 
 ## [1.5.0] - 2026-12-07
 
