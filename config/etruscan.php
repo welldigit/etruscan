@@ -64,6 +64,18 @@ return [
 
     'coverage_report' => env('ETRUSCAN_COVERAGE'),
 
+    /*
+    | A PHP coverage report (pest --coverage-php=coverage.php) records which
+    | tests ran each line, so a class is tied to the tests that actually
+    | executed it rather than to test files that happen to share its name.
+    | Feature tests that request a route are tied to the route's controller
+    | without it: switch that off with link_routes => false.
+    */
+
+    'test_coverage_report' => env('ETRUSCAN_TEST_COVERAGE'),
+
+    'link_routes' => (bool) env('ETRUSCAN_LINK_ROUTES', true),
+
     'history_commits' => (int) env('ETRUSCAN_HISTORY_COMMITS', 0),
 
     /*

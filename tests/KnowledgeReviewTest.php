@@ -38,6 +38,9 @@ function reviewSource(string $directory, int $cap = 100): void
         PHP);
 }
 
+/**
+ * @param  list<string>  $about
+ */
 function reviewEntry(string $knowledgePath, string $id, string $provenance, array $about, string $folder = 'specs'): string
 {
     $path = $knowledgePath.'/'.$folder.'/'.$id.'.md';
@@ -66,7 +69,7 @@ function reviewStamp(string $sourcePath): void
 
 function reviewGit(string $root, string ...$arguments): string
 {
-    return (string) Git::run($root, ['-c', 'user.name=Reviewer', '-c', 'user.email=reviewer@example.com', '-c', 'commit.gpgsign=false', ...$arguments]);
+    return (string) Git::run($root, ['-c', 'user.name=Reviewer', '-c', 'user.email=reviewer@example.com', '-c', 'commit.gpgsign=false', ...array_values($arguments)]);
 }
 
 beforeEach(function () {
@@ -164,6 +167,7 @@ test('markdown, GitHub annotations and JSON carry the same queue for CI', functi
     expect(Artisan::call('etruscan:review', ['--format' => 'json']))->toBe(0);
 
     $json = Artisan::output();
+    /** @var list<array<string, mixed>> $decoded */
     $decoded = json_decode($json, true);
     expect($decoded)->toBeArray()->toHaveCount(2)
         ->and($decoded[0]['id'])->toBe('gone')
@@ -188,10 +192,12 @@ test('git says what changed since the check: the commits, the line counts and th
     reviewGit($this->root, 'commit', '-q', '-am', 'Raise the refund cap');
 
     $witness = app(KnowledgeBase::class)()['cap']->witness['Fixture\Review\Refunds'];
-    $change = app(WitnessHistory::class)->since(realpath($this->knowledgePath.'/specs/cap.md'), $witness, realpath($this->sourcePath.'/Refunds.php'));
+    $change = app(WitnessHistory::class)->since((string) realpath($this->knowledgePath.'/specs/cap.md'), $witness, (string) realpath($this->sourcePath.'/Refunds.php'));
 
-    expect($change)->not->toBeNull()
-        ->and($change['base'])->toBe($base)
+    expect($change)->not->toBeNull();
+    assert($change !== null);
+
+    expect($change['base'])->toBe($base)
         ->and($change['since'])->toMatch('/^\d{4}-\d{2}-\d{2}$/')
         ->and($change['commits'])->toHaveCount(1)
         ->and($change['commits'][0])->toContain('Raise the refund cap')
@@ -251,7 +257,7 @@ test('--walk approves, verifies and rejects as the person answers, and can stop 
 
     $entries = app(KnowledgeBase::class)();
 
-    expect($entries)->toHaveKeys(['a-draft', 'b-moved', 'd-later'])->not->toHaveKey('c-junk')
+    expect(array_keys($entries))->toBe(['a-draft', 'b-moved', 'd-later'])
         ->and($entries['a-draft']->provenance)->toBe(Provenance::HumanApproved)
         ->and($entries['d-later']->provenance)->toBe(Provenance::AgentProposed);
 

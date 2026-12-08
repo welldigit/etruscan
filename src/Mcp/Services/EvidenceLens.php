@@ -52,15 +52,20 @@ final readonly class EvidenceLens
         $traces = $this->testTraceIndex->read($vaultPath);
 
         if ($traces !== null) {
-            $trace = $traces['items'][$item['id']] ?? ['tests' => [], 'direct' => [], 'coverage' => null];
-            $direct = $trace['direct'];
-            $mentions = array_values(array_diff($trace['tests'], $direct));
+            $trace = $traces['items'][$item['id']] ?? ['tests' => [], 'direct' => [], 'routed' => [], 'executed' => [], 'coverage' => null];
+            $direct = [...$trace['direct'], ...array_map(static fn (string $file): string => $file.' (by route)', $trace['routed'])];
+            $mentions = array_values(array_diff($trace['tests'], $trace['direct'], $trace['routed'], $trace['executed']));
             $line = match (true) {
                 $direct !== [] && $mentions === [] => sprintf('tests: %s', $this->listed($direct)),
                 $direct !== [] => sprintf('tests: %s · also named by %d other test file(s)', $this->listed($direct), count($mentions)),
                 $mentions !== [] => sprintf('tests: no dedicated test; named by %d test file(s) (%s)', count($mentions), $this->listed($mentions)),
+                $trace['executed'] !== [] => 'tests: no test file mirrors, names or routes to it',
                 default => 'tests: no test file mirrors or names it',
             };
+
+            if ($trace['executed'] !== []) {
+                $line .= sprintf(' · executed by %d test file(s) (%s)', count($trace['executed']), $this->listed($trace['executed']));
+            }
 
             if ($trace['coverage'] !== null) {
                 $line .= sprintf(' · line coverage %s%%', $trace['coverage']);
@@ -73,16 +78,20 @@ final readonly class EvidenceLens
 
         if ($history !== null) {
             $change = $history['items'][$item['id']] ?? null;
+            $thin = HistoryIndex::thinness($history);
+            $label = $thin === [] ? 'history' : sprintf('history (thin: %s; counts mostly show what is new, co-change still holds)', implode(', ', $thin));
 
             if ($change === null) {
-                $lines[] = sprintf('history: unchanged in the last %d commit(s)', $history['commits']);
+                $lines[] = sprintf('%s: unchanged in the last %d commit(s)', $label, $history['commits']);
             } else {
                 $line = sprintf(
-                    'history: %d change(s) in the last %d commit(s), last on %s, by %d author(s)',
-                    $change['changes'],
+                    '%s: %d edit(s) in the last %d commit(s)%s, last on %s%s',
+                    $label,
+                    $change['edits'],
                     $history['commits'],
+                    $change['created'] ? ', created in them' : '',
                     $change['last'],
-                    $change['authors'],
+                    $history['authors'] < HistoryIndex::THIN_AUTHORS ? '' : sprintf(', by %d author(s)', $change['authors']),
                 );
 
                 if ($change['partners'] !== []) {
