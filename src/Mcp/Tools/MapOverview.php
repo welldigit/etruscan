@@ -34,7 +34,7 @@ final class MapOverview extends Tool
      */
     private const int GROUP_MEMBER_LIMIT = 25;
 
-    protected string $description = 'Returns the whole codebase map as an index: every node alias, grouped under the values of one taxonomy axis. Aliases only — no descriptions, source paths or dependency links; use search-map or lookup-node for those. Use it to orient in an unfamiliar codebase, or to size the map before deciding where to look. Skip it when you already have an alias or a search term. A group of more than '.self::GROUP_MEMBER_LIMIT.' nodes prints its count instead of its members, and the group parameter then lists that one group in full. A node carrying several values of the axis is listed under each of them, so group counts can exceed the node count. Errors when no map has been generated yet.';
+    protected string $description = 'Lists every node alias of the codebase map, grouped by one axis (aliases only). Use it to orient when you have no alias or search term yet. A group over '.self::GROUP_MEMBER_LIMIT.' nodes shows its count; pass group to list it.';
 
     public function __construct(
         private readonly MapReader $mapReader,
@@ -49,8 +49,8 @@ final class MapOverview extends Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'axis' => $schema->string()->description('Frontmatter axis key to group by. The bundled keys are context, layer, domain and slice, but a project defines its own axes, so this map may carry others. Defaults to context. If the key is on no node, the tool falls back to the first axis it finds and says so in the reply. Nodes without the axis are grouped under (none).')->default('context'),
-            'group' => $schema->string()->description('List one group in full, naming a value of the chosen axis — use it to expand a group that came back as a count. Omit it for the whole map.'),
+            'axis' => $schema->string()->description('Axis to group by, e.g. context, layer, domain. Default context.')->default('context'),
+            'group' => $schema->string()->description('One axis value to list in full.'),
         ];
     }
 

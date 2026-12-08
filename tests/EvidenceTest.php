@@ -57,6 +57,7 @@ beforeEach(function () {
     config()->set('etruscan.manifest_path', $this->root.'/none.php');
     config()->set('etruscan.knowledge_path', $this->root.'/knowledge');
     config()->set('etruscan.vocabulary', []);
+    config()->set('etruscan.history_commits', 500);
 });
 
 afterEach(function () {
@@ -210,6 +211,16 @@ test('history counts changes, last change and authors per item, and finds classe
         ->expectsOutputToContain('Most-changed items over the last 3 commit(s)')
         ->expectsOutputToContain('class:Fixture\Evidence\Alpha')
         ->assertSuccessful();
+});
+
+test('history is off unless a project opts in', function () {
+    evidenceGit($this->root, 'init', '-q');
+    evidenceGit($this->root, 'add', '.');
+    evidenceGit($this->root, 'commit', '-q', '-m', 'one');
+    config()->offsetUnset('etruscan.history_commits');
+
+    expect(WellDigit\Etruscan\Utilities\EtruscanConfig::historyCommits())->toBe(0)
+        ->and(app(HistoryIndex::class)->write($this->vaultPath, app(CodebaseScanner::class)([$this->root.'/src']), $this->root))->toBeNull();
 });
 
 test('history is skipped when switched off or outside a git repository, and says so on the card', function () {

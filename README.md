@@ -225,17 +225,20 @@ Refunds are capped at the captured amount, never the authorised one.
 
 ```markdown
 ---
-id: controllers-use-actions
+id: domain-stays-out-of-http
 type: rule
-title: Controllers delegate writes to actions
-from: { kind: controller }
-forbid: { kind: model }
+title: Domain code never reaches into the HTTP layer
+from: { class: App\Domain\** }
+forbid: { kind: [controller, form-request, middleware, resource] }
 unless: { domain: admin }   # optional: exempt these sources
 severity: error             # or warning
 ---
 
-Controllers stay thin so every write path goes through one tested action.
+Domain classes must run the same from a queue, a command or a test, so they
+never depend on a request or a controller.
 ```
+
+A rule matches any reference: a type hint, a `new`, a static call. So forbid what should never be named at all. "Controllers never reference models" would fire on every route-model-bound parameter, because the scan cannot tell a read from a write. If your project already enforces layers with Pest `arch()` tests, keep those and write rules only for what they don't cover.
 
 A selector is a map of `class` (FQCN globs, as in the manifest), `kind` or any axis; every key must match, and a list matches any of its values. A violation names both classes and the rule. A selector may span several lines, as YAML formatters write long flow maps; a value left with stray brackets or commas is reported as malformed, and a selector that matches no scanned class is reported as checking nothing, so a rule never passes silently by matching nothing. An `agent-proposed` rule only warns until `etruscan:approve` makes it enforceable. To switch a rule on in a codebase that already breaks it, run `php artisan etruscan:check --baseline` once: today's violations go to `{vault}/rules-baseline.json` (commit it), only new ones fail, and check asks you to re-run `--baseline` when fixed ones can leave the file. `lookup-node` lists the rules a class must follow, so an agent sees the constraint before it changes the code.
 
@@ -244,7 +247,7 @@ A selector is a map of `class` (FQCN globs, as in the manifest), `kind` or any a
 Two more facts about each inventory item come from places the code already keeps, and both are written by `etruscan:generate` into machine-local reports:
 
 - **Tests.** `{vault}/.reports/traces.json` lists, per class, the `*Test.php` files under `tests_path` that touch it (a static read, no test run), and tells two kinds apart. A **dedicated** test mirrors the class by name (`SuggestionAcceptControllerTest.php` for `SuggestionAcceptController`, which also covers a controller its test reaches only through `route()`) or declares it with `covers()` or `#[CoversClass]`. Any other test file that names the class only **mentions** it: a `User` model that every test creates is mentioned by a hundred files and may be tested by none. Helpers such as `tests/Pest.php` never count. Point `coverage_report` (`ETRUSCAN_COVERAGE`) at a Clover file, such as the one `pest --coverage-clover build/clover.xml` writes, and each class also carries its line coverage.
-- **History.** `{vault}/.reports/history.json` comes from one `git log` over the last `history_commits` commits (500 by default, `0` to switch off): how often each class changed, when it last changed, how many people changed it, and which classes usually change with it. Author identities are counted, never stored. Commits that touch more than 30 classes are left out of the "changes with" pairs, so a sweeping rename does not tie everything to everything.
+- **History.** `{vault}/.reports/history.json` comes from one `git log` over the last `history_commits` commits. It is off by default: on a young repository every class has a handful of changes by one author, which says nothing. Set `history_commits` (`ETRUSCAN_HISTORY_COMMITS`) to 500 or so once the history is worth reading: how often each class changed, when it last changed, how many people changed it, and which classes usually change with it. Author identities are counted, never stored. Commits that touch more than 30 classes are left out of the "changes with" pairs, so a sweeping rename does not tie everything to everything.
 
 `lookup-node` adds these as two short lines on the class's card, each only when its report exists:
 
@@ -408,7 +411,7 @@ php artisan etruscan:mcp                          # the MCP server (stdio)
 | `knowledge_path`   | `ETRUSCAN_KNOWLEDGE`                         | `'knowledge'`    | Folder of knowledge entries (specs, decisions, findings, notes, rules, terms), resolved against the app root |
 | `tests_path`       | `ETRUSCAN_TESTS`                             | `'tests'`        | Where tests tagged with a spec id (`->group('id')`, `#[Group('id')]`, `@group id`) are looked up |
 | `coverage_report`  | `ETRUSCAN_COVERAGE`                          | `null`           | A Clover coverage report; when set, test traces carry line coverage per class |
-| `history_commits`  | `ETRUSCAN_HISTORY_COMMITS`                   | `500`            | Recent commits read for history evidence; `0` switches it off |
+| `history_commits`  | `ETRUSCAN_HISTORY_COMMITS`                   | `0`              | Recent commits read for history evidence; off by default, try `500` |
 | `orientation_budget` | `ETRUSCAN_ORIENTATION_BUDGET`              | `1500`           | Token cap for `map.md`; over it, descriptions are clipped, then landmark lines capped per group. `0` turns the cap off |
 | `group_by`         | `ETRUSCAN_GROUP_BY`                          | `null` (flat)    | Axis key(s) for subfolder grouping; comma-separated list or array nests folders in order                    |
 | `generated_marker` | —                                            | `generated_by`   | Frontmatter key marking generated notes                                                                     |

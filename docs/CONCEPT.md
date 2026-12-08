@@ -70,8 +70,8 @@ Generation only ever fills in missing witnesses. Moving one is a person's statem
 **Rules** turn knowledge into a gate. A `type: rule` entry has `from`, `forbid` and an optional `unless` selector, each a small map over `class` patterns, `kind` and axes:
 
 ```yaml
-from: { kind: controller }
-forbid: { kind: model }
+from: { class: App\Domain\** }
+forbid: { kind: [controller, form-request, middleware] }
 unless: { domain: admin }
 ```
 
@@ -80,7 +80,7 @@ unless: { domain: admin }
 ### 4. Evidence: how the code is tested and how it moves (derived)
 
 - **Test traces**: per class, the test files that name it, and its line coverage when a Clover report is configured (`coverage_report`).
-- **History**: from one `git log` over recent commits (`history_commits`, 500 by default): how often each class changed, when it last changed, how many people changed it, and which classes usually change with it. Author identities are counted, never stored.
+- **History**: from one `git log` over recent commits (`history_commits`, off by default; opt in once the repository has history worth reading): how often each class changed, when it last changed, how many people changed it, and which classes usually change with it. Author identities are counted, never stored.
 
 Both appear as two short lines on a class's card, and together in `etruscan:hotspots`, which lists the most-changed classes beside their tests, coverage and knowledge. A class that changes often and has no tests or no knowledge is where the next spec or test pays off most.
 

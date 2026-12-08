@@ -42,7 +42,7 @@ final class LookupNode extends Tool
     /** Edges listed inline for an inventory item; the rest are paginated by trace-node. */
     private const int ITEM_EDGE_LIMIT = 20;
 
-    protected string $description = 'Returns one node of the codebase map in full (or, for a class with no note, its inventory card: kind, axes and references; or, for a knowledge id, that spec, decision, finding, note, rule or term with its freshness and trust line): every identity and taxonomy field from its frontmatter, the human-written description, the outbound and inbound dependency aliases, any human notes kept below the generated blocks, and the source file path. Use it once you have an alias — from search-map, map-overview, trace-node, or a wikilink in another note — then open the file at the source path for implementation detail. The description and the dependency lists are never truncated; only a very long human-notes section is clipped, and the reply says so and names the file holding the rest. An unknown alias is not an error: the reply lists the closest aliases on the map, so a near miss is worth retrying before falling back to a file search.';
+    protected string $description = 'Returns one item in full: a node note (description, axes, references both ways, knowledge, rules, evidence, source path), an inventory card for a class with no note, or a knowledge entry with its trust line. Then open the source path. An unknown name returns the closest aliases.';
 
     public function __construct(
         private readonly MapReader $mapReader,
@@ -60,7 +60,7 @@ final class LookupNode extends Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'alias' => $schema->string()->description('What to look up: a node alias exactly as the map spells it — kebab-case, e.g. "monitor-create" — a knowledge id, or, for any class in the inventory, its FQCN or unique short class name (a landmark found this way returns its note). Matching is exact; use search-map first if you are guessing.')->required(),
+            'alias' => $schema->string()->description('Node alias, knowledge id, FQCN or unique short class name. Exact match.')->required(),
         ];
     }
 

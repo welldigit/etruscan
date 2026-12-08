@@ -57,12 +57,14 @@ return [
     | Evidence. A Clover coverage report (e.g. from pest --coverage-clover)
     | adds line coverage per class to the test traces; leave it null to
     | trace tests by the classes they name only. History reads this many
-    | recent commits of the app's git repository; 0 switches it off.
+    | recent commits of the app's git repository. It is off (0) by default:
+    | on a young repository change counts say little, so switch it on (500
+    | is a good start) once there is history worth reading.
     */
 
     'coverage_report' => env('ETRUSCAN_COVERAGE'),
 
-    'history_commits' => (int) env('ETRUSCAN_HISTORY_COMMITS', 500),
+    'history_commits' => (int) env('ETRUSCAN_HISTORY_COMMITS', 0),
 
     /*
     | Token budget for the orientation index (map.md), the file imported into

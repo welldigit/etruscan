@@ -29,7 +29,7 @@ final class TraceNode extends Tool
 
     private const int MAX_DESCRIPTIONS = 50;
 
-    protected string $description = 'Trace one hop of references between annotated nodes, plus a paginated list of source evidence covering named classes in configured PHP roots, including unannotated callers. Evidence gives relationship kind and file:line. This is a static reference map, not a complete call graph or guaranteed change impact. Dynamic wiring and unscanned code can be absent. Every annotated neighbour alias is listed, with descriptions budgeted separately (default 8 per direction). Source evidence defaults to 20 occurrences; evidence_offset retrieves further pages and evidence_limit controls page size. Stale or missing local evidence is explicitly withheld; regenerate with etruscan:generate. Use direction in, out, or both.';
+    protected string $description = 'Lists the nodes one hop in or out of a node, plus paged source evidence (file:line, including unannotated callers). Static references only: dynamic wiring is not resolved, so no match does not prove no impact.';
 
     public function __construct(
         private readonly MapReader $mapReader,
@@ -45,11 +45,11 @@ final class TraceNode extends Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'alias' => $schema->string()->description('The node alias to trace from, exactly as the map spells it; use search-map first if you are guessing. An unknown alias returns a short message pointing at search-map, not an error.')->required(),
-            'direction' => $schema->string()->description('out (what it uses), in (who uses it) or both. Default: both.')->enum(TraceDirection::class)->default(TraceDirection::Both->value),
-            'evidence_offset' => $schema->integer()->description('Zero-based offset through source evidence, including unannotated callers. Default 0.')->min(0)->default(0),
-            'evidence_limit' => $schema->integer()->description('Source occurrences per page, 0 to omit evidence. Default 20, maximum 50.')->min(0)->max(50)->default(20),
-            'descriptions' => $schema->integer()->description('How many neighbour descriptions to inline per direction. Every alias is listed either way — this governs only how much prose comes with them. Lower it when tracing a hub; 0 returns aliases alone.')->min(0)->max(self::MAX_DESCRIPTIONS)->default(self::DEFAULT_DESCRIPTIONS),
+            'alias' => $schema->string()->description('Node alias to trace from.')->required(),
+            'direction' => $schema->string()->description('out (uses), in (used by) or both.')->enum(TraceDirection::class)->default(TraceDirection::Both->value),
+            'evidence_offset' => $schema->integer()->description('Evidence page offset.')->min(0)->default(0),
+            'evidence_limit' => $schema->integer()->description('Evidence per page; 0 omits it.')->min(0)->max(50)->default(20),
+            'descriptions' => $schema->integer()->description('Neighbour descriptions to inline per direction; lower it for a hub.')->min(0)->max(self::MAX_DESCRIPTIONS)->default(self::DEFAULT_DESCRIPTIONS),
         ];
     }
 

@@ -37,7 +37,7 @@ final class EtruscanHotspotsCommand extends Command
         $history = $historyIndex->read($vaultPath);
 
         if ($history === null) {
-            $this->warn('No history yet: run php artisan etruscan:generate inside a git repository (history_commits above 0).');
+            $this->warn('No history yet: run php artisan etruscan:generate inside a git repository (set history_commits or ETRUSCAN_HISTORY_COMMITS above 0, e.g. 500).');
 
             return self::SUCCESS;
         }
