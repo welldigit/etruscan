@@ -24,6 +24,7 @@ use PhpParser\Node\Stmt\ClassConst;
 use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Enum_;
+use PhpParser\Node\Stmt\EnumCase;
 use PhpParser\Node\Stmt\Interface_;
 use PhpParser\Node\Stmt\Property;
 use PhpParser\Node\Stmt\Trait_;
@@ -36,7 +37,7 @@ use WellDigit\Etruscan\Attributes\EtruscanSpec;
 use WellDigit\Etruscan\Payloads\ReferenceEvidence;
 
 /**
- * @phpstan-type ClassFact array{fqcn: string, declaration: string, start: int, end: int, surface: list<string>, specs: list<string>, extends: string|null, attributes: list<array{fqcn: string, args: list<string>}>, evidence: list<ReferenceEvidence>}
+ * @phpstan-type ClassFact array{fqcn: string, declaration: string, start: int, end: int, surface: list<string>, members: list<string>, specs: list<string>, extends: string|null, attributes: list<array{fqcn: string, args: list<string>}>, evidence: list<ReferenceEvidence>}
  */
 #[\EtruscanNode('class-fact-visitor')]
 #[\EtruscanLayer('visitor')]
@@ -69,6 +70,10 @@ final class ClassFactVisitor extends NodeVisitorAbstract
 
         if ($node instanceof ClassMethod && $index !== null && ($node->isPublic() || $this->classes[$index]['declaration'] === 'interface')) {
             $this->classes[$index]['surface'][] = $this->signature($node);
+        }
+
+        if ($index !== null && ($member = $this->member($node, $this->classes[$index]['declaration'])) !== null) {
+            $this->classes[$index]['members'][] = $member;
         }
 
         if ($node instanceof ClassMethod && $index !== null) {
@@ -158,6 +163,7 @@ final class ClassFactVisitor extends NodeVisitorAbstract
             'start' => $node->getStartFilePos(),
             'end' => $node->getEndFilePos(),
             'surface' => [$this->header($node)],
+            'members' => [],
             'specs' => $this->specIds($node->attrGroups),
             'declaration' => match (true) {
                 $node instanceof Interface_ => 'interface',
@@ -212,6 +218,44 @@ final class ClassFactVisitor extends NodeVisitorAbstract
         }
 
         return ($this->printer ??= new Standard)->prettyPrint([$bodiless]);
+    }
+
+    /**
+     * A public constant with its value, an enum case with its value, or a
+     * public property's declaration: the parts of the surface that are not
+     * methods but that callers still depend on. A spec that says "three runs
+     * per prompt" is about RUNS_PER_PROMPT = 3, so changing it must drift.
+     */
+    private function member(Node $node, string $declaration): ?string
+    {
+        $printer = $this->printer ??= new Standard;
+
+        if ($node instanceof ClassConst && ($node->isPublic() || $declaration === 'interface')) {
+            $const = clone $node;
+            $const->attrGroups = [];
+            $const->setAttribute('comments', []);
+
+            return $printer->prettyPrint([$const]);
+        }
+
+        if ($node instanceof EnumCase) {
+            $case = clone $node;
+            $case->attrGroups = [];
+            $case->setAttribute('comments', []);
+
+            return $printer->prettyPrint([$case]);
+        }
+
+        if ($node instanceof Property && $node->isPublic()) {
+            $property = clone $node;
+            $property->attrGroups = [];
+            $property->hooks = [];
+            $property->setAttribute('comments', []);
+
+            return $printer->prettyPrint([$property]);
+        }
+
+        return null;
     }
 
     private function resolveName(Name $name): string

@@ -8,6 +8,7 @@ use WellDigit\Etruscan\Mcp\Tools\LookupNode;
 use WellDigit\Etruscan\Services\CodebaseScanner;
 use WellDigit\Etruscan\Services\HistoryIndex;
 use WellDigit\Etruscan\Services\TestTraceIndex;
+use WellDigit\Etruscan\Utilities\EtruscanConfig;
 
 function evidenceGit(string $root, string ...$arguments): void
 {
@@ -57,6 +58,7 @@ beforeEach(function () {
     config()->set('etruscan.manifest_path', $this->root.'/none.php');
     config()->set('etruscan.knowledge_path', $this->root.'/knowledge');
     config()->set('etruscan.vocabulary', []);
+    config()->set('etruscan.history_commits', 500);
 });
 
 afterEach(function () {
@@ -90,17 +92,75 @@ test('generation traces the tests that name each class, with coverage from a Clo
 
     $traces = app(TestTraceIndex::class);
 
-    expect($traces->item($this->vaultPath, 'class:Fixture\Evidence\Alpha'))->toBe(['tests' => [$this->root.'/tests/AlphaTest.php'], 'coverage' => 80.0])
-        ->and($traces->item($this->vaultPath, 'class:Fixture\Evidence\Beta'))->toBe(['tests' => [], 'coverage' => 25.0])
+    expect($traces->item($this->vaultPath, 'class:Fixture\Evidence\Alpha'))->toBe(['tests' => [$this->root.'/tests/AlphaTest.php'], 'direct' => [$this->root.'/tests/AlphaTest.php'], 'coverage' => 80.0])
+        ->and($traces->item($this->vaultPath, 'class:Fixture\Evidence\Beta'))->toBe(['tests' => [], 'direct' => [], 'coverage' => 25.0])
         ->and($traces->item($this->vaultPath, 'class:Fixture\Evidence\Gamma'))->toBeNull();
 
     $lookup = fn (string $name): string => (string) app(LookupNode::class)->handle(new Request(['alias' => $name]))->content();
 
     expect($lookup('Alpha'))->toContain('Evidence:')
-        ->toContain('tests: 1 file(s) name it (')
-        ->toContain('AlphaTest.php) · line coverage 80%')
-        ->and($lookup('Beta'))->toContain('tests: no test file names it · line coverage 25%')
-        ->and($lookup('Gamma'))->toContain('tests: no test file names it');
+        ->toContain('tests: ')
+        ->toContain('AlphaTest.php · line coverage 80%')
+        ->and($lookup('Beta'))->toContain('tests: no test file mirrors or names it · line coverage 25%')
+        ->and($lookup('Gamma'))->toContain('tests: no test file mirrors or names it');
+});
+
+test('a mirrored test file is dedicated to its class even when it only goes through a route, and mere mentions are told apart', function () {
+    File::ensureDirectoryExists($this->root.'/tests/Feature/Http');
+    // Reached only through route(): the class is never named.
+    File::put($this->root.'/tests/Feature/Http/GammaTest.php', <<<'TEST'
+        <?php
+
+        test('gamma page', fn () => $this->get(route('gamma'))->assertOk());
+        TEST);
+    // Names Beta while testing something else: a mention, not a dedicated test.
+    File::put($this->root.'/tests/WorkflowTest.php', <<<'TEST'
+        <?php
+
+        use Fixture\Evidence\Beta;
+
+        covers(Fixture\Evidence\Alpha::class);
+
+        test('workflow', fn () => new Beta);
+        TEST);
+    // A helper file is never a test, whatever it names.
+    File::put($this->root.'/tests/Pest.php', <<<'TEST'
+        <?php
+
+        use Fixture\Evidence\Gamma;
+
+        uses()->beforeEach(fn () => new Gamma);
+        TEST);
+
+    $this->artisan('etruscan:generate')->assertSuccessful();
+
+    $traces = app(TestTraceIndex::class);
+    $alpha = $this->root.'/tests/AlphaTest.php';
+    $workflow = $this->root.'/tests/WorkflowTest.php';
+    $gamma = $this->root.'/tests/Feature/Http/GammaTest.php';
+
+    expect($traces->item($this->vaultPath, 'class:Fixture\Evidence\Alpha'))->toBe(['tests' => [$alpha, $workflow], 'direct' => [$alpha, $workflow], 'coverage' => null])
+        ->and($traces->item($this->vaultPath, 'class:Fixture\Evidence\Beta'))->toBe(['tests' => [$workflow], 'direct' => [], 'coverage' => null])
+        ->and($traces->item($this->vaultPath, 'class:Fixture\Evidence\Gamma'))->toBe(['tests' => [$gamma], 'direct' => [$gamma], 'coverage' => null]);
+
+    $lookup = fn (string $name): string => (string) app(LookupNode::class)->handle(new Request(['alias' => $name]))->content();
+
+    expect($lookup('Beta'))->toContain('tests: no dedicated test; named by 1 test file(s) (')
+        ->and($lookup('Gamma'))->toContain('tests: ')->toContain('GammaTest.php')->not->toContain('Pest.php');
+});
+
+test('a mirrored name shared by two classes goes to the one whose namespace the test folders show', function () {
+    File::ensureDirectoryExists($this->root.'/src/Billing');
+    File::put($this->root.'/src/Billing/Alpha.php', "<?php\n\nnamespace Fixture\\Evidence\\Billing;\n\nfinal class Alpha {}\n");
+    File::ensureDirectoryExists($this->root.'/tests/Billing');
+    File::put($this->root.'/tests/Billing/AlphaTest.php', "<?php\n\ntest('billing alpha', fn () => true);\n");
+
+    $this->artisan('etruscan:generate')->assertSuccessful();
+
+    $traces = app(TestTraceIndex::class);
+
+    expect($traces->item($this->vaultPath, 'class:Fixture\Evidence\Billing\Alpha')['direct'] ?? null)->toBe([$this->root.'/tests/Billing/AlphaTest.php'])
+        ->and($traces->item($this->vaultPath, 'class:Fixture\Evidence\Alpha')['direct'] ?? null)->toBe([$this->root.'/tests/AlphaTest.php']);
 });
 
 test('a missing or malformed coverage report leaves coverage out, and unparseable tests are skipped', function () {
@@ -110,7 +170,7 @@ test('a missing or malformed coverage report leaves coverage out, and unparseabl
 
     $this->artisan('etruscan:generate')->assertSuccessful();
 
-    expect(app(TestTraceIndex::class)->item($this->vaultPath, 'class:Fixture\Evidence\Alpha'))->toBe(['tests' => [$this->root.'/tests/AlphaTest.php'], 'coverage' => null]);
+    expect(app(TestTraceIndex::class)->item($this->vaultPath, 'class:Fixture\Evidence\Alpha'))->toBe(['tests' => [$this->root.'/tests/AlphaTest.php'], 'direct' => [$this->root.'/tests/AlphaTest.php'], 'coverage' => null]);
 
     config()->set('etruscan.coverage_report', $this->root.'/missing.xml');
     config()->set('etruscan.tests_path', $this->root.'/no-tests');
@@ -152,6 +212,16 @@ test('history counts changes, last change and authors per item, and finds classe
         ->expectsOutputToContain('Most-changed items over the last 3 commit(s)')
         ->expectsOutputToContain('class:Fixture\Evidence\Alpha')
         ->assertSuccessful();
+});
+
+test('history is off unless a project opts in', function () {
+    evidenceGit($this->root, 'init', '-q');
+    evidenceGit($this->root, 'add', '.');
+    evidenceGit($this->root, 'commit', '-q', '-m', 'one');
+    config()->offsetUnset('etruscan.history_commits');
+
+    expect(EtruscanConfig::historyCommits())->toBe(0)
+        ->and(app(HistoryIndex::class)->write($this->vaultPath, app(CodebaseScanner::class)([$this->root.'/src']), $this->root))->toBeNull();
 });
 
 test('history is skipped when switched off or outside a git repository, and says so on the card', function () {

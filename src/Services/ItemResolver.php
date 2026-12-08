@@ -14,7 +14,7 @@ use WellDigit\Etruscan\Payloads\ScannedClass;
  *
  * @phpstan-import-type InventoryData from InventoryIndex
  *
- * @phpstan-type ResolvedItem array{id: string, fqcn: string, alias: string|null, kind: string, axes: array<string, list<string>>, source: string, surface: string, body: string}
+ * @phpstan-type ResolvedItem array{id: string, fqcn: string, alias: string|null, kind: string, axes: array<string, list<string>>, source: string, surface: string, legacy: string, body: string}
  */
 #[\EtruscanNode('item-resolver')]
 #[\EtruscanLayer('service')]
@@ -39,6 +39,7 @@ final readonly class ItemResolver
             'axes' => $class->axes,
             'source' => $class->sourcePath,
             'surface' => $class->surfaceHash,
+            'legacy' => $class->legacySurfaceHash === '' ? $class->surfaceHash : $class->legacySurfaceHash,
             'body' => $class->bodyHash,
         ], $scannedClasses));
     }
@@ -56,6 +57,7 @@ final readonly class ItemResolver
             'axes' => $item['axes'],
             'source' => $item['source'],
             'surface' => $item['surface'],
+            'legacy' => $item['legacy'] ?? $item['surface'],
             'body' => $item['body'],
         ], $inventory['items'] ?? []));
     }
@@ -81,6 +83,26 @@ final readonly class ItemResolver
         }
 
         return $strict ? $item['body'] : $item['surface'];
+    }
+
+    /**
+     * Whether a witness that no longer matches was stamped for the same code
+     * under another hashing: the entry switched between surface and strict
+     * mode, or the witness predates the surface covering constants, enum cases
+     * and properties. Such a witness says nothing about drift, so generation
+     * restamps it rather than check reporting the code as changed.
+     */
+    public function restampable(string $reference, bool $strict, string $witness): bool
+    {
+        $item = $this->resolve($reference);
+
+        if ($item === null || $witness === $this->hash($reference, $strict)) {
+            return false;
+        }
+
+        $equivalents = $strict ? [$item['surface'], $item['legacy']] : [$item['body'], $item['legacy']];
+
+        return in_array($witness, $equivalents, true);
     }
 
     /**

@@ -20,7 +20,9 @@ final readonly class KnowledgeStamper
     public function __construct(private KnowledgeBase $knowledgeBase, private KnowledgeWriter $knowledgeWriter) {}
 
     /**
-     * Stamps every resolvable item that has no witness yet.
+     * Stamps every resolvable item that has no witness yet, and restamps a
+     * witness taken under another hashing of the same code (see
+     * ItemResolver::restampable): that is not a person's check moving.
      *
      * @param  list<ScannedClass>  $scannedClasses
      * @return int Entries written.
@@ -36,7 +38,7 @@ final readonly class KnowledgeStamper
             foreach ($entry->about as $reference) {
                 $hash = $resolver->hash($reference, $entry->strict);
 
-                if ($hash !== null && ! isset($witness[$reference])) {
+                if ($hash !== null && (! isset($witness[$reference]) || $resolver->restampable($reference, $entry->strict, $witness[$reference]))) {
                     $witness[$reference] = $hash;
                 }
             }

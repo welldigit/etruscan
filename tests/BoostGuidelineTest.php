@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\File;
+
+function renderEtruscanGuideline(): string
+{
+    return html_entity_decode(Blade::render(File::get(__DIR__.'/../resources/boost/guidelines/core.blade.php')), ENT_QUOTES | ENT_HTML5);
+}
+
+beforeEach(function () {
+    $this->root = sys_get_temp_dir().'/etruscan-guideline-'.uniqid();
+    File::ensureDirectoryExists($this->root.'/.etruscan');
+    app()->setBasePath($this->root);
+    config()->set('etruscan.vault_path', $this->root.'/.etruscan');
+});
+
+afterEach(function () {
+    File::deleteDirectory($this->root);
+});
+
+test('the boost guideline leads with the manifest, knowledge and trust lines, not attributes', function () {
+    $guideline = renderEtruscanGuideline();
+
+    expect($guideline)->toContain('`etruscan.php` manifest')
+        ->toContain('Trust: id · provenance · freshness')
+        ->toContain('record-finding')
+        ->toContain('add it to `landmarks` in `etruscan.php`')
+        ->toContain('`.etruscan/`')
+        ->not->toContain('one note per class annotated with')
+        ->not->toContain('.etruscan/map.md');
+});
+
+test('the boost guideline imports the map index once it has been exported', function () {
+    File::put($this->root.'/.etruscan/map.md', "# Map\n");
+
+    expect(renderEtruscanGuideline())->toContain("\n@.etruscan/map.md\n");
+});

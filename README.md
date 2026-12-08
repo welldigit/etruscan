@@ -40,7 +40,7 @@ The design goal is the reverse of a bigger prompt: Etruscan should not noticeabl
 
 Annotating is optional. Every named class, interface, trait and enum in the scanned roots is an **inventory item**, whether or not anyone marked it: `etruscan:generate` writes them all to `{vault}/.reports/inventory.json` (machine-local, like the reference index) with a typed ID such as `class:App\Models\Invoice`, a **kind**, its axes, its alias if it has one, its source path and the items it references.
 
-The kind is what the class is in Laravel — `model`, `controller`, `form-request`, `resource`, `job`, `event`, `listener`, `policy`, `middleware`, `command`, `provider`, `mailable`, `notification`, `livewire`, `view-component`, `cast`, `scope`, `validation-rule`, `factory`, `seeder`, `action`, `exception` — resolved statically from the parent chain (through your own base classes), interfaces, traits, namespace and name. Anything else is `class`, `interface`, `trait` or `enum`.
+The kind is what the class is in Laravel — `model`, `controller`, `form-request`, `resource`, `job`, `event`, `listener`, `policy`, `middleware`, `command`, `provider`, `mailable`, `notification`, `livewire`, `view-component`, `cast`, `scope`, `validation-rule`, `factory`, `seeder`, `action`, `exception`, `collection` (Eloquent collections), `mcp-tool`, `mcp-server`, `mcp-resource`, `mcp-prompt` (laravel/mcp) and `ai-agent` (laravel/ai) — resolved statically from the parent chain, interfaces, traits, namespace and name. The chain is followed through your own base classes and on through vendor ones, whose source files are parsed but never loaded, so `App\Models\User` (which extends `Illuminate\Foundation\Auth\User`) is a `model` and a Horizon service provider is a `provider`. Anything else is `class`, `interface`, `trait` or `enum`.
 
 Notes are still written only for **landmarks**: the classes worth a human sentence. A landmark is any class carrying `#[\EtruscanNode('alias')]`, or one named in the manifest.
 
@@ -67,9 +67,11 @@ return [
         'plan-limit-guard' => 'App\Domain\Billing\EnforcePlanLimit',
     ],
 
-    // Your own base types => kind, checked before the built-in ones.
+    // Your own base types => kind, checked before the built-in ones. A key with `*`
+    // is a class glob instead, for classes that share a folder but no base type.
     'kinds' => [
         'App\Support\Handler' => 'handler',
+        '**\Queries\*'        => 'query',
     ],
 ];
 ```
@@ -209,7 +211,7 @@ Refunds are capped at the captured amount, never the authorised one.
 
 `php artisan etruscan:new spec "A refund never exceeds the original charge" --about=refund-order` scaffolds one (`--agent` marks it agent-proposed). Only two lines are ever written by Etruscan: the `witness` block and, on approval, `provenance`.
 
-**Freshness.** The witness records each item's hash when a person last checked the words: the hash of its public surface (class header and public method signatures), or of its whole body with `strict: true`. `etruscan:generate` stamps missing witnesses and never moves an existing one. When the code changes, the entry reads as **drifted** until a person re-reads it and runs `php artisan etruscan:verify refund-cap`; that witness change shows in the diff, so the statement is reviewed like any other. An entry naming a class that no longer exists is **broken**. `etruscan:check` reports broken references and malformed entries as errors, drifted and unstamped entries as warnings.
+**Freshness.** The witness records each item's hash when a person last checked the words: the hash of its public surface (class header, public method signatures, public constants and enum cases with their values, and public properties), or of its whole body with `strict: true`. So a spec about `RUNS_PER_PROMPT = 3` drifts when it becomes 4, while a private change leaves it alone. `etruscan:generate` stamps missing witnesses and never moves an existing one, except to restamp a witness taken under another hashing of the same code: after switching an entry to or from `strict`, or one stamped by 1.5, whose surface left out constants, cases and properties. When the code changes, the entry reads as **drifted** until a person re-reads it and runs `php artisan etruscan:verify refund-cap`; that witness change shows in the diff, so the statement is reviewed like any other. An entry naming a class that no longer exists is **broken**. `etruscan:check` reports broken references and malformed entries as errors, drifted and unstamped entries as warnings.
 
 **Provenance.** An agent may draft knowledge, but only a person makes it trusted: an `agent-proposed` entry is served with a warning until `php artisan etruscan:approve <id>` promotes it to `human-approved`.
 
@@ -223,36 +225,39 @@ Refunds are capped at the captured amount, never the authorised one.
 
 ```markdown
 ---
-id: controllers-use-actions
+id: domain-stays-out-of-http
 type: rule
-title: Controllers delegate writes to actions
-from: { kind: controller }
-forbid: { kind: model }
+title: Domain code never reaches into the HTTP layer
+from: { class: App\Domain\** }
+forbid: { kind: [controller, form-request, middleware, resource] }
 unless: { domain: admin }   # optional: exempt these sources
 severity: error             # or warning
 ---
 
-Controllers stay thin so every write path goes through one tested action.
+Domain classes must run the same from a queue, a command or a test, so they
+never depend on a request or a controller.
 ```
 
-A selector is a map of `class` (FQCN globs, as in the manifest), `kind` or any axis; every key must match, and a list matches any of its values. A violation names both classes and the rule. To switch a rule on in a codebase that already breaks it, run `php artisan etruscan:check --baseline` once: today's violations go to `{vault}/rules-baseline.json` (commit it), only new ones fail, and check asks you to re-run `--baseline` when fixed ones can leave the file. `lookup-node` lists the rules a class must follow, so an agent sees the constraint before it changes the code.
+A rule matches any reference: a type hint, a `new`, a static call. So forbid what should never be named at all. "Controllers never reference models" would fire on every route-model-bound parameter, because the scan cannot tell a read from a write. If your project already enforces layers with Pest `arch()` tests, keep those and write rules only for what they don't cover.
+
+A selector is a map of `class` (FQCN globs, as in the manifest), `kind` or any axis; every key must match, and a list matches any of its values. A violation names both classes and the rule. A selector may span several lines, as YAML formatters write long flow maps; a value left with stray brackets or commas is reported as malformed, and a selector that matches no scanned class is reported as checking nothing, so a rule never passes silently by matching nothing. An `agent-proposed` rule only warns until `etruscan:approve` makes it enforceable. To switch a rule on in a codebase that already breaks it, run `php artisan etruscan:check --baseline` once: today's violations go to `{vault}/rules-baseline.json` (commit it), only new ones fail, and check asks you to re-run `--baseline` when fixed ones can leave the file. `lookup-node` lists the rules a class must follow, so an agent sees the constraint before it changes the code.
 
 ## Evidence: tests and history
 
 Two more facts about each inventory item come from places the code already keeps, and both are written by `etruscan:generate` into machine-local reports:
 
-- **Tests.** `{vault}/.reports/traces.json` lists, per class, the test files under `tests_path` that name it (a static read, no test run). Point `coverage_report` (`ETRUSCAN_COVERAGE`) at a Clover file, such as the one `pest --coverage-clover build/clover.xml` writes, and each class also carries its line coverage.
-- **History.** `{vault}/.reports/history.json` comes from one `git log` over the last `history_commits` commits (500 by default, `0` to switch off): how often each class changed, when it last changed, how many people changed it, and which classes usually change with it. Author identities are counted, never stored. Commits that touch more than 30 classes are left out of the "changes with" pairs, so a sweeping rename does not tie everything to everything.
+- **Tests.** `{vault}/.reports/traces.json` lists, per class, the `*Test.php` files under `tests_path` that touch it (a static read, no test run), and tells two kinds apart. A **dedicated** test mirrors the class by name (`SuggestionAcceptControllerTest.php` for `SuggestionAcceptController`, which also covers a controller its test reaches only through `route()`) or declares it with `covers()` or `#[CoversClass]`. Any other test file that names the class only **mentions** it: a `User` model that every test creates is mentioned by a hundred files and may be tested by none. Helpers such as `tests/Pest.php` never count. Point `coverage_report` (`ETRUSCAN_COVERAGE`) at a Clover file, such as the one `pest --coverage-clover build/clover.xml` writes, and each class also carries its line coverage.
+- **History.** `{vault}/.reports/history.json` comes from one `git log` over the last `history_commits` commits. It is off by default: on a young repository every class has a handful of changes by one author, which says nothing. Set `history_commits` (`ETRUSCAN_HISTORY_COMMITS`) to 500 or so once the history is worth reading: how often each class changed, when it last changed, how many people changed it, and which classes usually change with it. Author identities are counted, never stored. Commits that touch more than 30 classes are left out of the "changes with" pairs, so a sweeping rename does not tie everything to everything.
 
 `lookup-node` adds these as two short lines on the class's card, each only when its report exists:
 
 ```
 Evidence:
-tests: 2 file(s) name it (tests/Feature/RefundTest.php, tests/Unit/LedgerTest.php) · line coverage 82.5%
+tests: tests/Unit/RefundOrderTest.php · also named by 2 other test file(s) · line coverage 82.5%
 history: 14 change(s) in the last 500 commit(s), last on 2026-11-02, by 3 author(s) · usually changes with: class:App\Billing\Ledger (6)
 ```
 
-`php artisan etruscan:hotspots` puts them together: the most-changed classes beside their test count, coverage and the knowledge bound to them. A class that changes often and has no tests or no knowledge is where the next spec, decision or test pays off most.
+`php artisan etruscan:hotspots` puts them together: the most-changed classes beside their dedicated test count, coverage and the knowledge bound to them. A class that changes often and has no tests or no knowledge is where the next spec, decision or test pays off most.
 
 ## If you are an agent
 
@@ -406,7 +411,7 @@ php artisan etruscan:mcp                          # the MCP server (stdio)
 | `knowledge_path`   | `ETRUSCAN_KNOWLEDGE`                         | `'knowledge'`    | Folder of knowledge entries (specs, decisions, findings, notes, rules, terms), resolved against the app root |
 | `tests_path`       | `ETRUSCAN_TESTS`                             | `'tests'`        | Where tests tagged with a spec id (`->group('id')`, `#[Group('id')]`, `@group id`) are looked up |
 | `coverage_report`  | `ETRUSCAN_COVERAGE`                          | `null`           | A Clover coverage report; when set, test traces carry line coverage per class |
-| `history_commits`  | `ETRUSCAN_HISTORY_COMMITS`                   | `500`            | Recent commits read for history evidence; `0` switches it off |
+| `history_commits`  | `ETRUSCAN_HISTORY_COMMITS`                   | `0`              | Recent commits read for history evidence; off by default, try `500` |
 | `orientation_budget` | `ETRUSCAN_ORIENTATION_BUDGET`              | `1500`           | Token cap for `map.md`; over it, descriptions are clipped, then landmark lines capped per group. `0` turns the cap off |
 | `group_by`         | `ETRUSCAN_GROUP_BY`                          | `null` (flat)    | Axis key(s) for subfolder grouping; comma-separated list or array nests folders in order                    |
 | `generated_marker` | —                                            | `generated_by`   | Frontmatter key marking generated notes                                                                     |

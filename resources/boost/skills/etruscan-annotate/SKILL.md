@@ -35,6 +35,24 @@ Then: write the attributes, run `php artisan etruscan:generate`, fix anything
 it rejects — and fill each new note's empty `## Description` slot by hand (see
 *The description is a specification*).
 
+## Manifest or attributes: decide first
+
+Etruscan can classify a codebase two ways, and the result is the same map:
+
+- **The manifest** (`etruscan.php` at the app root): `rules` map FQCN
+  patterns to axes, `items` override one class, `landmarks` name the classes
+  that get a note (alias => FQCN), and `kinds` teach base types or class
+  globs. No source file changes.
+- **Attributes** on each class: `#[\EtruscanNode]` plus axis attributes.
+
+Use the manifest when the project already has an `etruscan.php`, when
+Etruscan is installed as a dev dependency (attributes would put a dev
+package's names into production code), or when the folders already encode
+the taxonomy. Use attributes only when the project already annotates that
+way or the person asks for it. With the manifest, the workflow below is the
+same: the schema becomes `rules`, the node list becomes `landmarks`, and
+step 6 edits `etruscan.php` instead of the classes.
+
 ## Before you start
 
 - Read `config('etruscan.scanned_folders')` — only classes under those folders

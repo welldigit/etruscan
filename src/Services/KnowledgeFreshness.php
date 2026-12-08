@@ -13,7 +13,9 @@ use WellDigit\Etruscan\Payloads\KnowledgeEntry;
  *
  * - current: every item resolves and matches its witness
  * - drifted: at least one item changed since its witness was stamped
- * - unstamped: an item has no witness yet; etruscan:generate stamps it
+ * - unstamped: an item has no witness yet, or its witness was stamped under
+ *   another hashing (strict switched on or off, or an older surface hash);
+ *   etruscan:generate stamps it
  * - broken: an item no longer exists (often a rename)
  * - unbound: the entry names no items at all
  *
@@ -38,7 +40,7 @@ final readonly class KnowledgeFreshness
 
             if ($hash === null) {
                 $broken[] = $reference;
-            } elseif (! isset($entry->witness[$reference])) {
+            } elseif (! isset($entry->witness[$reference]) || $resolver->restampable($reference, $entry->strict, $entry->witness[$reference])) {
                 $unstamped[] = $reference;
             } elseif ($entry->witness[$reference] !== $hash) {
                 $drifted[] = $reference;

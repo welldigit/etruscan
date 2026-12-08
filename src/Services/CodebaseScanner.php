@@ -163,7 +163,8 @@ final class CodebaseScanner
             evidence: $classFact['evidence'],
             declaration: $classFact['declaration'],
             kind: $classFact['declaration'],
-            surfaceHash: substr(hash('sha256', implode("\n", $classFact['surface'])), 0, 12),
+            surfaceHash: substr(hash('sha256', implode("\n", [...$classFact['surface'], ...$classFact['members']])), 0, 12),
+            legacySurfaceHash: substr(hash('sha256', implode("\n", $classFact['surface'])), 0, 12),
             bodyHash: substr(hash('sha256', $source), 0, 12),
             specs: array_values(array_unique($classFact['specs'])),
         );

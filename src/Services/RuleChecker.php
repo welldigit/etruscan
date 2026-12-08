@@ -77,6 +77,10 @@ final class RuleChecker
         $baseline = $this->ruleBaseline->read();
 
         foreach ($rules as $rule) {
+            $findings = [...$findings, ...$this->unmatched($rule, $scannedClasses)];
+        }
+
+        foreach ($rules as $rule) {
             foreach ($scannedClasses as $source) {
                 if (! $rule->governs($source->fqcn, $source->kind, $source->axes)) {
                     continue;
@@ -103,14 +107,15 @@ final class RuleChecker
                         continue;
                     }
 
-                    $findings[] = new CheckFinding(CheckCategory::Rule, $rule->severity, sprintf(
-                        'Rule [%s] %s: %s (%s) references %s (%s).',
+                    $findings[] = new CheckFinding(CheckCategory::Rule, $rule->proposed ? CheckSeverity::Warning : $rule->severity, sprintf(
+                        'Rule [%s] %s: %s (%s) references %s (%s).%s',
                         $rule->id,
                         $rule->title,
                         $source->fqcn,
                         $source->kind,
                         $target->fqcn,
                         $target->kind,
+                        $rule->proposed ? sprintf(' The rule is agent-proposed, so this only warns; php artisan etruscan:approve %s enforces it.', $rule->id) : '',
                     ));
                 }
             }
@@ -123,6 +128,34 @@ final class RuleChecker
                 '%d baselined rule violation(s) no longer occur; run php artisan etruscan:check --baseline to shrink the baseline.',
                 $fixed,
             ));
+        }
+
+        return $findings;
+    }
+
+    /**
+     * A selector that matches no scanned class is almost always a typo or a
+     * frontmatter value read differently than it was written: the rule would
+     * pass forever while checking nothing, so say so.
+     *
+     * @param  list<ScannedClass>  $scannedClasses
+     * @return list<CheckFinding>
+     */
+    private function unmatched(Rule $rule, array $scannedClasses): array
+    {
+        $findings = [];
+
+        foreach (['from' => $rule->from, 'forbid' => $rule->forbid] as $side => $selector) {
+            $matched = array_any($scannedClasses, static fn (ScannedClass $class): bool => RuleSelector::matches($selector, $class->fqcn, $class->kind, $class->axes));
+
+            if (! $matched) {
+                $findings[] = new CheckFinding(CheckCategory::Rule, CheckSeverity::Warning, sprintf(
+                    'Rule [%s] checks nothing: its %s selector (%s) matches no scanned class.',
+                    $rule->id,
+                    $side,
+                    RuleSelector::describe($selector),
+                ));
+            }
         }
 
         return $findings;

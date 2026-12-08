@@ -34,7 +34,7 @@ final class RecordFinding extends Tool
 
     public const int BODY_LIMIT = 2000;
 
-    protected string $description = 'Saves something you learned the hard way about this codebase (a trap, a non-obvious constraint, the real reason behind odd code) as a finding in the knowledge folder, bound to the classes it is about, so the next session finds it through lookup-node and search-map. It is stored as agent-proposed and served with a warning until a person approves it. Record only what the code does not already say; never record secrets.';
+    protected string $description = 'Saves a finding (a trap, a hidden constraint, the reason behind odd code) to the knowledge folder, bound to the classes it is about, as agent-proposed for a person to approve. Only what the code does not already say; never secrets.';
 
     public function __construct(
         private readonly KnowledgeBase $knowledgeBase,
@@ -49,7 +49,7 @@ final class RecordFinding extends Tool
     {
         return [
             'title' => $schema->string()->description('One line saying what to do or avoid, at most '.self::TITLE_LIMIT.' characters.')->required(),
-            'body' => $schema->string()->description('Why, in a few sentences a future reader can act on, at most '.self::BODY_LIMIT.' characters.')->required(),
+            'body' => $schema->string()->description('Why, in a few sentences, at most '.self::BODY_LIMIT.' characters.')->required(),
             'about' => $schema->array()->items($schema->string())->description('The classes it is about: alias, FQCN or unique short class name.'),
         ];
     }

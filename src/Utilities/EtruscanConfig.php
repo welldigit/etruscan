@@ -25,7 +25,8 @@ final class EtruscanConfig
     /** Tokens the orientation index may cost in every session, by default. */
     public const int DEFAULT_ORIENTATION_BUDGET = 1500;
 
-    public const int DEFAULT_HISTORY_COMMITS = 500;
+    /** History is opt-in: on a young repository change counts are noise. */
+    public const int DEFAULT_HISTORY_COMMITS = 0;
 
     /**
      * Absolute path to the vault, resolved against the app base path when the

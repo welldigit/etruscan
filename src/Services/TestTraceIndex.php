@@ -7,6 +7,10 @@ namespace WellDigit\Etruscan\Services;
 use Illuminate\Support\Facades\File;
 use PhpParser\Error;
 use PhpParser\Node;
+use PhpParser\Node\Arg;
+use PhpParser\Node\Attribute;
+use PhpParser\Node\Expr\ClassConstFetch;
+use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Name;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\NameResolver;
@@ -20,12 +24,20 @@ use WellDigit\Etruscan\Utilities\SourcePathRelativizer;
 
 /**
  * Which tests touch each inventory item. Two sources, both optional and both
- * cheap: the class names each test file mentions (a static read of the tests
- * folder), and line coverage per class from a Clover report when the project
- * produces one (`pest --coverage-clover`). Written to `.reports/traces.json`,
- * machine-local like the inventory.
+ * cheap: a static read of the test files, and line coverage per class from a
+ * Clover report when the project produces one (`pest --coverage-clover`).
+ * Written to `.reports/traces.json`, machine-local like the inventory.
  *
- * @phpstan-type TraceItem array{tests: list<string>, coverage: float|null}
+ * The static read tells two things apart. A *dedicated* test mirrors the
+ * class (`tests/**\/SuggestionAcceptControllerTest.php` for
+ * SuggestionAcceptController, which also covers a controller its test only
+ * reaches through a route) or declares it with covers()/#[CoversClass].
+ * Every other test file that names the class merely *mentions* it: a model
+ * that each test creates is mentioned by a hundred files and tested by none.
+ * Only `*Test.php` files count, so helpers such as tests/Pest.php and
+ * TestCase.php never make a class look tested.
+ *
+ * @phpstan-type TraceItem array{tests: list<string>, direct: list<string>, coverage: float|null}
  * @phpstan-type TraceData array{version: int, coverage_report: string|null, items: array<string, TraceItem>}
  */
 #[\EtruscanNode('test-trace-index')]
@@ -35,7 +47,7 @@ final class TestTraceIndex
 {
     public const string FILE_NAME = 'traces.json';
 
-    public const int VERSION = 1;
+    public const int VERSION = 2;
 
     /** @var array{key: string, data: TraceData|null}|null */
     private ?array $memo = null;
@@ -54,14 +66,19 @@ final class TestTraceIndex
             $idBySource[$scannedClass->sourcePath][] = $scannedClass->itemId();
         }
 
-        $tests = $this->testsByItem($idByFqcn);
+        ['tests' => $tests, 'direct' => $direct] = $this->testsByItem($idByFqcn);
         $reportPath = EtruscanConfig::coverageReport();
         $coverage = $reportPath === null ? [] : $this->coverage($reportPath, $idByFqcn, $idBySource);
 
         $items = [];
 
-        foreach (array_unique([...array_keys($tests), ...array_keys($coverage)]) as $id) {
-            $items[$id] = ['tests' => $tests[$id] ?? [], 'coverage' => $coverage[$id] ?? null];
+        foreach (array_unique([...array_keys($tests), ...array_keys($direct), ...array_keys($coverage)]) as $id) {
+            $directTests = array_values(array_unique($direct[$id] ?? []));
+            $items[$id] = [
+                'tests' => array_values(array_unique([...$directTests, ...($tests[$id] ?? [])])),
+                'direct' => $directTests,
+                'coverage' => $coverage[$id] ?? null,
+            ];
         }
 
         ksort($items);
@@ -111,20 +128,28 @@ final class TestTraceIndex
 
     /**
      * @param  array<string, string>  $idByFqcn
-     * @return array<string, list<string>> Item id => test files that name the class.
+     * @return array{tests: array<string, list<string>>, direct: array<string, list<string>>} Item id => test files that name the class, and those dedicated to it.
      */
     private function testsByItem(array $idByFqcn): array
     {
         $path = EtruscanConfig::testsPath();
 
         if (! is_dir($path)) {
-            return [];
+            return ['tests' => [], 'direct' => []];
+        }
+
+        $idsByShortName = [];
+
+        foreach ($idByFqcn as $fqcn => $id) {
+            $position = strrpos($fqcn, '\\');
+            $idsByShortName[$position === false ? $fqcn : substr($fqcn, $position + 1)][$fqcn] = $id;
         }
 
         $parser = (new ParserFactory)->createForHostVersion();
         $tests = [];
+        $direct = [];
 
-        foreach (Finder::create()->files()->name('*.php')->in($path)->sortByName() as $file) {
+        foreach (Finder::create()->files()->name('*Test.php')->in($path)->sortByName() as $file) {
             try {
                 $ast = $parser->parse($file->getContents());
             } catch (Error) {
@@ -140,15 +165,35 @@ final class TestTraceIndex
                 /** @var array<string, true> */
                 public array $names = [];
 
+                /** @var array<string, true> Classes named in covers(), mutates() or #[CoversClass]. */
+                public array $covered = [];
+
                 public function enterNode(Node $node): ?int
                 {
                     if ($node instanceof Name) {
-                        $resolved = $node->getAttribute('resolvedName');
-                        $name = $resolved instanceof Name ? $resolved->toString() : $node->toString();
-                        $this->names[strtolower(ltrim($name, '\\'))] = true;
+                        $this->names[$this->nameOf($node)] = true;
+                    }
+
+                    $args = match (true) {
+                        $node instanceof FuncCall && $node->name instanceof Name && in_array(strtolower($node->name->getLast()), ['covers', 'mutates'], true) => $node->args,
+                        $node instanceof Attribute && in_array(strtolower($node->name->getLast()), ['coversclass', 'covers'], true) => $node->args,
+                        default => [],
+                    };
+
+                    foreach ($args as $arg) {
+                        if ($arg instanceof Arg && $arg->value instanceof ClassConstFetch && $arg->value->class instanceof Name) {
+                            $this->covered[$this->nameOf($arg->value->class)] = true;
+                        }
                     }
 
                     return null;
+                }
+
+                private function nameOf(Name $name): string
+                {
+                    $resolved = $name->getAttribute('resolvedName');
+
+                    return strtolower(ltrim($resolved instanceof Name ? $resolved->toString() : $name->toString(), '\\'));
                 }
             };
 
@@ -164,9 +209,55 @@ final class TestTraceIndex
                     $tests[$idByFqcn[$name]][] = $relative;
                 }
             }
+
+            foreach (array_keys($collector->covered) as $name) {
+                if (isset($idByFqcn[$name])) {
+                    $direct[$idByFqcn[$name]][] = $relative;
+                }
+            }
+
+            foreach ($this->mirrored($relative, $idsByShortName) as $id) {
+                $direct[$id][] = $relative;
+            }
         }
 
-        return $tests;
+        return ['tests' => $tests, 'direct' => $direct];
+    }
+
+    /**
+     * The items a test file mirrors by name: `FooTest.php` for a class `Foo`.
+     * When several classes share the short name, the one whose namespace
+     * the test's folders show best counts, and on a tie the shallower one.
+     *
+     * @param  array<string, array<string, string>>  $idsByShortName  Lower-cased short name => lower-cased FQCN => item id.
+     * @return list<string>
+     */
+    private function mirrored(string $relativePath, array $idsByShortName): array
+    {
+        $candidates = $idsByShortName[strtolower(substr(basename($relativePath), 0, -strlen('Test.php')))] ?? [];
+
+        if (count($candidates) <= 1) {
+            return array_values($candidates);
+        }
+
+        $folders = array_map(strtolower(...), explode('/', str_replace('\\', '/', dirname($relativePath))));
+        $best = [];
+        $bestScore = null;
+
+        foreach ($candidates as $fqcn => $id) {
+            $segments = explode('\\', $fqcn);
+            array_pop($segments);
+            // Namespace segments the folders show win; then the shallower class.
+            $score = 100 * count(array_intersect($segments, $folders)) - count($segments);
+
+            if ($bestScore === null || $score > $bestScore) {
+                [$best, $bestScore] = [[$id], $score];
+            } elseif ($score === $bestScore) {
+                $best[] = $id;
+            }
+        }
+
+        return $best;
     }
 
     /**
@@ -234,7 +325,7 @@ final class TestTraceIndex
         }
 
         foreach ($data['items'] as $item) {
-            if (! is_array($item) || ! is_array($item['tests'] ?? null) || ! (is_float($item['coverage'] ?? null) || is_int($item['coverage'] ?? null) || ($item['coverage'] ?? null) === null)) {
+            if (! is_array($item) || ! is_array($item['tests'] ?? null) || ! is_array($item['direct'] ?? null) || ! (is_float($item['coverage'] ?? null) || is_int($item['coverage'] ?? null) || ($item['coverage'] ?? null) === null)) {
                 return null;
             }
         }
