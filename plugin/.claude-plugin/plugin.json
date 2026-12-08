@@ -1,7 +1,7 @@
 {
   "name": "etruscan",
   "description": "Read a Laravel codebase through its Etruscan map: a committed markdown vault of one note per meaningful class, with human-written intent and dependency edges derived from real code.",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "author": {
     "name": "Well Digit",
     "url": "https://welldigit.com"
