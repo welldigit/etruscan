@@ -44,7 +44,9 @@ final readonly class KnowledgeChecker
 
             foreach ($assessment['broken'] as $reference) {
                 $findings[] = new CheckFinding(CheckCategory::Knowledge, CheckSeverity::Error, sprintf(
-                    'Knowledge [%s] is about [%s], which is not in the inventory. Was it renamed or moved? Fix the reference in %s.',
+                    str_starts_with(strtolower($reference), ConfigItemReader::PREFIX)
+                        ? 'Knowledge [%s] is about [%s], which names no key in the config files. Was it renamed or moved? Fix the reference in %s.'
+                        : 'Knowledge [%s] is about [%s], which is not in the inventory. Was it renamed or moved? Fix the reference in %s.',
                     $entry->id,
                     $reference,
                     $entry->path,

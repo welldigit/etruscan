@@ -23,8 +23,9 @@ use WellDigit\Etruscan\Utilities\TokenEstimator;
  * once and read for free thereafter.
  *
  * The index is capped by the orientation budget: when the full listing would
- * cost more tokens than allowed, descriptions are shortened first, then
- * landmark lines are left out per group, and the file says what was cut.
+ * cost more tokens than allowed, descriptions are shortened first; then each
+ * group keeps full lines for its most-referenced landmarks only and names
+ * the next ones by alias, and the file says what was cut.
  *
  * Deliberately deterministic: no timestamp, no counts that move on their own.
  * Re-exporting an unchanged map must produce a byte-identical file, or every
@@ -40,12 +41,32 @@ final readonly class MapDigestRenderer
     ) {}
 
     /**
-     * Description lengths tried in turn when the index is over budget, then
-     * the number of landmark lines kept per group.
+     * Description lengths tried in turn when the index is over budget.
      */
     private const array DESCRIPTION_LIMITS = [80, 0];
 
-    private const array LINES_PER_GROUP = [10, 5, 3, 1, 0];
+    /**
+     * Past that, each group lists its most important landmarks on full lines
+     * and names the next ones on one line, by alias only. Each step is
+     * [full lines per group, description length, aliases named per group
+     * (null for all the rest)], tried in order until one fits. A few full
+     * lines are kept as long as possible, since the file path is what gets
+     * an agent to the code; beyond them breadth wins, because an alias is
+     * the key every map tool takes and costs a few tokens.
+     */
+    private const array RANKED_STEPS = [
+        [10, 80, null], [5, 80, null], [5, 0, null], [3, 0, null],
+        [3, 80, 40], [3, 0, 40], [2, 0, 40],
+        [3, 0, 25], [2, 0, 25], [1, 0, 25],
+        [2, 0, 15], [1, 0, 15], [1, 0, 10], [1, 0, 5],
+        [0, 0, 10], [0, 0, 5], [0, 0, 0],
+    ];
+
+    /**
+     * How much a human description adds to a landmark's importance, counted
+     * like that many classes referencing it.
+     */
+    private const int DESCRIBED_WEIGHT = 5;
 
     /**
      * @param  array<string, ParsedNote>  $notesByAlias
@@ -57,24 +78,27 @@ final readonly class MapDigestRenderer
         $overview = ($this->mapOverviewBuilder)($notesByAlias, $axis, $markerKey);
         $budget ??= EtruscanConfig::orientationBudget();
 
-        $render = fn (int $limit, ?int $perGroup): string => $this->render($notesByAlias, $overview, $inventory, $limit, $perGroup, $budget);
+        $render = fn (int $limit): string => $this->render($notesByAlias, $overview, $inventory, $limit, null, null, $budget);
 
-        $digest = $render(NodeSummaryLine::DESCRIPTION_LIMIT, null);
+        $digest = $render(NodeSummaryLine::DESCRIPTION_LIMIT);
 
         if ($budget <= 0 || $this->fits($digest, $budget)) {
             return $digest;
         }
 
         foreach (self::DESCRIPTION_LIMITS as $limit) {
-            $digest = $render($limit, null);
+            $digest = $render($limit);
 
             if ($this->fits($digest, $budget)) {
                 return $digest;
             }
         }
 
-        foreach (self::LINES_PER_GROUP as $perGroup) {
-            $digest = $render(0, $perGroup);
+        $ranked = $overview;
+        $ranked['groups'] = array_map(fn (array $aliases): array => $this->ranked($aliases, $notesByAlias), $overview['groups']);
+
+        foreach (self::RANKED_STEPS as [$perGroup, $limit, $named]) {
+            $digest = $this->render($notesByAlias, $ranked, $inventory, $limit, $perGroup, $named, $budget);
 
             if ($this->fits($digest, $budget)) {
                 return $digest;
@@ -85,11 +109,32 @@ final readonly class MapDigestRenderer
     }
 
     /**
+     * A group's aliases, most important first: the landmarks the most
+     * classes reference, with a human description counting extra, then by
+     * alias so the order never moves on its own.
+     *
+     * @param  list<string>  $aliases
+     * @param  array<string, ParsedNote>  $notesByAlias
+     * @return list<string>
+     */
+    private function ranked(array $aliases, array $notesByAlias): array
+    {
+        $score = static fn (string $alias): int => count($notesByAlias[$alias]->referencedBy)
+            + (trim($notesByAlias[$alias]->description) === '' ? 0 : self::DESCRIBED_WEIGHT);
+
+        usort($aliases, static fn (string $first, string $second): int => [$score($second), $first] <=> [$score($first), $second]);
+
+        return $aliases;
+    }
+
+    /**
      * @param  array<string, ParsedNote>  $notesByAlias
      * @param  array{axis: string, available: list<string>, groups: array<string, list<string>>}  $overview
      * @param  list<ScannedClass>|null  $inventory
+     * @param  int|null  $perGroup  Full lines per group, or null for every landmark.
+     * @param  int|null  $named  Further landmarks per group named by alias, or null for all the rest.
      */
-    private function render(array $notesByAlias, array $overview, ?array $inventory, int $limit, ?int $perGroup, int $budget): string
+    private function render(array $notesByAlias, array $overview, ?array $inventory, int $limit, ?int $perGroup, ?int $named, int $budget): string
     {
         $lines = $this->header(count($notesByAlias), $overview['axis']);
 
@@ -100,7 +145,7 @@ final readonly class MapDigestRenderer
                 number_format($budget),
                 $perGroup === null
                     ? ($limit === 0 ? 'descriptions left out' : 'descriptions clipped to '.$limit.' characters')
-                    : sprintf('descriptions left out, at most %d landmark(s) per group', $perGroup),
+                    : $this->rankedSummary($limit, $perGroup, $named),
             );
         }
 
@@ -119,12 +164,44 @@ final readonly class MapDigestRenderer
                 $lines[] = NodeSummaryLine::render($notesByAlias[$alias], $limit);
             }
 
-            if (count($shown) < count($aliases)) {
-                $lines[] = sprintf('- … %d more; call map-overview for the full group', count($aliases) - count($shown));
+            $rest = array_slice($aliases, count($shown));
+            $namedAliases = $named === null ? $rest : array_slice($rest, 0, $named);
+
+            if ($namedAliases !== []) {
+                $lines[] = '- also: '.implode(', ', $namedAliases);
+            }
+
+            $left = count($rest) - count($namedAliases);
+
+            if ($left > 0) {
+                $lines[] = sprintf('- … %d more; call map-overview for the full group', $left);
             }
         }
 
         return implode("\n", $lines)."\n";
+    }
+
+    private function rankedSummary(int $limit, int $perGroup, ?int $named): string
+    {
+        $names = match ($named) {
+            null => 'names the rest',
+            0 => null,
+            default => sprintf('names up to %d more', $named),
+        };
+
+        if ($perGroup === 0) {
+            return match ($named) {
+                0 => 'landmarks left out, counts per group only',
+                null => 'each group names its landmarks by alias, most-referenced first',
+                default => sprintf('each group names up to %d landmarks by alias, most-referenced first', $named),
+            };
+        }
+
+        return implode(', ', array_filter([
+            $limit === 0 ? 'descriptions left out' : 'descriptions clipped to '.$limit.' characters',
+            sprintf('each group lists its %d most-referenced landmark(s)', $perGroup),
+            $names === null ? null : 'then '.$names.' by alias',
+        ]));
     }
 
     /**

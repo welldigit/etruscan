@@ -5,6 +5,7 @@ declare(strict_types=1);
 use WellDigit\Etruscan\Payloads\ParsedNote;
 use WellDigit\Etruscan\Services\MapDigestRenderer;
 use WellDigit\Etruscan\Utilities\NodeSummaryLine;
+use WellDigit\Etruscan\Utilities\TokenEstimator;
 
 /**
  * @param  string|list<string>  $context
@@ -83,4 +84,41 @@ test('an axis no node carries falls back the way map-overview does', function ()
     $digest = app(MapDigestRenderer::class)(['monitor' => digestNote('monitor', 'Intent.')], 'domain', 'generated_by');
 
     expect($digest)->toContain('grouped by [context]');
+});
+
+test('over budget, each group keeps its most-referenced landmarks first and names the next ones by alias', function () {
+    $notes = [];
+
+    foreach (range(1, 60) as $index) {
+        $alias = sprintf('node-%02d', $index);
+        $notes[$alias] = new ParsedNote(
+            alias: $alias,
+            frontmatter: ['alias' => $alias, 'source' => 'src/'.$alias.'.php', 'context' => 'monitor', 'generated_by' => 'etruscan'],
+            description: $index === 30 ? 'Described by a person.' : '',
+            manual: '',
+            links: [],
+            referencedBy: array_fill(0, $index === 50 ? 20 : 0, 'someone'),
+        );
+    }
+
+    $digest = app(MapDigestRenderer::class)($notes, 'context', 'generated_by', budget: 400);
+    $lines = explode("\n", $digest);
+    $landmarkLines = array_values(array_filter($lines, static fn (string $line): bool => str_starts_with($line, '- node-')));
+
+    expect($landmarkLines[0])->toStartWith('- node-50 (src/node-50.php)')
+        ->and($landmarkLines[1])->toStartWith('- node-30 (src/node-30.php)')
+        ->and($digest)->toContain('most-referenced landmark(s)')
+        ->and($digest)->toMatch('/- also: node-\d\d, node-\d\d/')->not->toContain('- also: node-50')
+        ->and(TokenEstimator::estimate(strlen($digest)))->toBeLessThanOrEqual(400);
+});
+
+test('the ranked index renders byte-identically every time', function () {
+    $notes = [];
+
+    foreach (range(1, 40) as $index) {
+        $notes['n'.$index] = digestNote('n'.$index, str_repeat('word ', 30));
+    }
+
+    expect(app(MapDigestRenderer::class)($notes, 'context', 'generated_by', budget: 400))
+        ->toBe(app(MapDigestRenderer::class)($notes, 'context', 'generated_by', budget: 400));
 });

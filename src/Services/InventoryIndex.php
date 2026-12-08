@@ -18,7 +18,7 @@ use WellDigit\Etruscan\Utilities\SourcePathRelativizer;
  * shapes — typed item IDs, plain strings and lists — so a scanner for another
  * language can produce the same file and every reader keeps working.
  *
- * @phpstan-type InventoryItem array{id: string, fqcn: string, declaration: string, kind: string, alias: string|null, source: string, surface: string, legacy?: string, body: string, specs: list<string>, axes: array<string, list<string>>, references: list<string>}
+ * @phpstan-type InventoryItem array{id: string, fqcn: string, declaration: string, kind: string, alias: string|null, source: string, surface: string, legacy?: string, body: string, legacy_body?: string, specs: list<string>, axes: array<string, list<string>>, references: list<string>}
  * @phpstan-type InventoryData array{version: int, items: list<InventoryItem>}
  */
 #[\EtruscanNode('inventory-index')]
@@ -73,6 +73,7 @@ final class InventoryIndex
                 'surface' => $scannedClass->surfaceHash,
                 'legacy' => $scannedClass->legacySurfaceHash === '' ? $scannedClass->surfaceHash : $scannedClass->legacySurfaceHash,
                 'body' => $scannedClass->bodyHash,
+                'legacy_body' => $scannedClass->legacyBodyHash === '' ? $scannedClass->bodyHash : $scannedClass->legacyBodyHash,
                 'specs' => $scannedClass->specs,
                 'axes' => $axes,
                 'references' => $references,

@@ -572,3 +572,52 @@ test('a hand-indented code block in a description survives regeneration byte-for
     expect($afterFirst)->toBe($note)
         ->and(File::get($this->vaultPath.'/alpha.md'))->toBe($note);
 });
+
+test('regenerating keeps the frontmatter order the note already has', function () {
+    File::ensureDirectoryExists($this->vaultPath);
+    $existing = "---\nalias: alpha\nlayer: action\ndomain: billing\ncontext: core\nci-generated: fixture\n---\n\n## Description\n";
+    File::put($this->vaultPath.'/alpha.md', $existing);
+
+    app(VaultWriter::class)(
+        vaultPath: $this->vaultPath,
+        notes: [new NoteContent(alias: 'alpha', frontmatter: ['alias' => 'alpha', 'domain' => 'billing', 'context' => 'core', 'layer' => 'action'], links: [])],
+        notePathResolver: new NotePathResolver(groupByAxisKeys: []),
+        markerKey: 'ci-generated',
+        markerValue: 'fixture',
+    );
+
+    expect(File::get($this->vaultPath.'/alpha.md'))->toBe($existing);
+});
+
+test('a new frontmatter key keeps its generated place among the existing ones', function () {
+    File::ensureDirectoryExists($this->vaultPath);
+    File::put($this->vaultPath.'/alpha.md', "---\nalias: alpha\nlayer: action\ndomain: billing\nci-generated: fixture\n---\n\n## Description\n");
+
+    app(VaultWriter::class)(
+        vaultPath: $this->vaultPath,
+        notes: [new NoteContent(alias: 'alpha', frontmatter: ['alias' => 'alpha', 'domain' => 'billing', 'context' => 'core', 'layer' => 'service'], links: [])],
+        notePathResolver: new NotePathResolver(groupByAxisKeys: []),
+        markerKey: 'ci-generated',
+        markerValue: 'fixture',
+    );
+
+    expect(File::get($this->vaultPath.'/alpha.md'))->toStartWith("---\nalias: alpha\nlayer: service\ncontext: core\ndomain: billing\nci-generated: fixture\n---\n");
+});
+
+test('an unchanged note is not rewritten', function () {
+    $write = fn () => app(VaultWriter::class)(
+        vaultPath: $this->vaultPath,
+        notes: [new NoteContent(alias: 'alpha', frontmatter: ['alias' => 'alpha'], links: [])],
+        notePathResolver: new NotePathResolver(groupByAxisKeys: []),
+        markerKey: 'ci-generated',
+        markerValue: 'fixture',
+    );
+
+    $write();
+    touch($this->vaultPath.'/alpha.md', 1_000_000_000);
+    clearstatcache();
+    $write();
+    clearstatcache();
+
+    expect(filemtime($this->vaultPath.'/alpha.md'))->toBe(1_000_000_000);
+});
