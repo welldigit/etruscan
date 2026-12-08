@@ -76,6 +76,13 @@ return [
 
     'link_routes' => (bool) env('ETRUSCAN_LINK_ROUTES', true),
 
+    /*
+    | Serve the map tools (standalone MCP server and Laravel Boost). Switched
+    | off by the bare arm of etruscan:eval, to measure an agent without them.
+    */
+
+    'serve_tools' => (bool) env('ETRUSCAN_TOOLS', true),
+
     'history_commits' => (int) env('ETRUSCAN_HISTORY_COMMITS', 0),
 
     /*

@@ -194,6 +194,16 @@ final class EtruscanConfig
     }
 
     /**
+     * Whether the map tools are served at all. Off, neither the standalone
+     * server nor Laravel Boost offers them: the bare arm of etruscan:eval
+     * switches them off this way, through ETRUSCAN_TOOLS=false.
+     */
+    public static function serveTools(): bool
+    {
+        return (bool) config('etruscan.serve_tools', true);
+    }
+
+    /**
      * Whether tests that request a route count as tests of its controller.
      */
     public static function linkRoutes(): bool
