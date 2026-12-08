@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Fixes from the second pilot of 1.6, on a production Laravel app with an existing map of about 570 annotated classes.
+
+### Added
+
+- **Knowledge can be about config.** An `about` entry `config:billing.refunds.window` witnesses the expression `config/billing.php` declares for that key, and `config:billing` the whole file. The file is read statically, never loaded, so `env('REFUND_WINDOW', 14)` drifts when its default changes and never because of the environment. A key that disappears makes the entry broken. Values kept in `config/` were invisible to drift before.
+
+### Fixed
+
+- **Adding a manifest no longer reorders every note's frontmatter.** Axes merged from manifest rules went ahead of the class's own attributes, so a rule naming an axis the attributes also set moved lines in hundreds of notes with no value changing. The attributes now keep their declared order, a regenerated note keeps the key order it already has, and a note whose content is unchanged is not rewritten.
+- **Strict drift ignores formatting.** The `strict: true` body hash is taken from the parsed code instead of the raw bytes: whitespace, line breaks, comments and renamed local variables no longer drift an entry, while a changed value, operator, call or parameter name still does. Locals keep their names in a method that reads variables by name (`compact()`, `extract()`, `get_defined_vars()`, `$$name`). A strict witness stamped by 1.6 is restamped by the next `etruscan:generate` rather than reported as drift.
+- **Test mirroring respects folders.** A test named after a class (`PlanTest.php` for `Plan`) is no longer its dedicated test when the test's folders place it elsewhere in the code: below a suite folder such as `Unit` or `Feature`, all its folders but one must appear in the class's namespace. A page test at `tests/Feature/Admin/Pages/PlanTest.php` stops counting as the test of an enum `App\Billing\Enums\Plan`, while `tests/Feature/Http/FooControllerTest.php` still mirrors its controller.
+- **A large map keeps its most important landmarks in `map.md`.** Over the orientation budget, each group used to keep its first few aliases in alphabetical order. Groups are now ranked by how many classes reference each landmark (a human description counts extra): the top ones keep a full line with their file, and the next ones are named by alias on one line. On a 571-landmark map the 1,500-token index now names about 230 landmarks, led by the models, instead of 40.
+
 ## [1.6.0] - 2026-12-08
 
 Fixes from the first pilot of 1.5 on a production Laravel app, and less noise in what agents load: git history is off until it is worth reading, and the MCP tool descriptions are half as long.

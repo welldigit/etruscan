@@ -43,20 +43,27 @@ final readonly class VaultWriter
             $relativePath = $notePathResolver($noteContent);
             $absolutePath = $vaultPath.DIRECTORY_SEPARATOR.$relativePath;
 
-            $carried = $carriedByAlias[$noteContent->alias] ?? ['description' => '', 'manual' => ''];
+            $carried = $carriedByAlias[$noteContent->alias] ?? ['description' => '', 'manual' => '', 'keyOrder' => []];
 
             File::ensureDirectoryExists(dirname($absolutePath));
 
-            // Written to a temp file and renamed, so a tool reading mid-generation
-            // never sees half a note. The mode is explicit: File::replace defaults
-            // to 0777 minus umask, which would mark every committed note executable.
-            File::replace($absolutePath, ($this->markdownNoteRenderer)(
+            $markdown = ($this->markdownNoteRenderer)(
                 noteContent: $noteContent,
                 markerKey: $markerKey,
                 markerValue: $markerValue,
                 manualContent: $carried['manual'],
                 carriedDescription: $carried['description'],
-            ), 0666 & ~umask());
+                existingKeyOrder: $carried['keyOrder'],
+            );
+
+            // An unchanged note is left alone, so a regeneration touches only
+            // the notes whose content moved. Otherwise it is written to a temp
+            // file and renamed, so a tool reading mid-generation never sees half
+            // a note. The mode is explicit: File::replace defaults to 0777 minus
+            // umask, which would mark every committed note executable.
+            if (! File::isFile($absolutePath) || File::get($absolutePath) !== $markdown) {
+                File::replace($absolutePath, $markdown, 0666 & ~umask());
+            }
 
             $expectedPaths[$relativePath] = true;
             $expectedAliases[$noteContent->alias] = true;
@@ -77,7 +84,7 @@ final readonly class VaultWriter
     }
 
     /**
-     * @return list<array{relativePath: string, alias: string|null, description: string, manualContent: string}>
+     * @return list<array{relativePath: string, alias: string|null, description: string, manualContent: string, keyOrder: list<string>}>
      */
     private function indexExistingNotes(string $markerKey, string $vaultPath): array
     {
@@ -99,6 +106,7 @@ final readonly class VaultWriter
                 'alias' => $parsedNote->alias,
                 'description' => $parsedNote->description,
                 'manualContent' => $parsedNote->manual,
+                'keyOrder' => array_map(strval(...), array_keys($parsedNote->frontmatter)),
             ];
         }
 
@@ -106,8 +114,8 @@ final readonly class VaultWriter
     }
 
     /**
-     * @param  list<array{relativePath: string, alias: string|null, description: string, manualContent: string}>  $existingNotes
-     * @return array<string, array{description: string, manual: string}>
+     * @param  list<array{relativePath: string, alias: string|null, description: string, manualContent: string, keyOrder: list<string>}>  $existingNotes
+     * @return array<string, array{description: string, manual: string, keyOrder: list<string>}>
      */
     private function mapCarriedContentByAlias(array $existingNotes): array
     {
@@ -118,12 +126,13 @@ final readonly class VaultWriter
                 continue;
             }
 
-            $carried = $carriedByAlias[$existingNote['alias']] ?? ['description' => '', 'manual' => ''];
+            $carried = $carriedByAlias[$existingNote['alias']] ?? ['description' => '', 'manual' => '', 'keyOrder' => []];
 
             if ($carried['description'] === '' && $carried['manual'] === '') {
                 $carriedByAlias[$existingNote['alias']] = [
                     'description' => $existingNote['description'],
                     'manual' => $existingNote['manualContent'],
+                    'keyOrder' => $existingNote['keyOrder'],
                 ];
             }
         }
@@ -132,7 +141,7 @@ final readonly class VaultWriter
     }
 
     /**
-     * @param  list<array{relativePath: string, alias: string|null, description: string, manualContent: string}>  $existingNotes
+     * @param  list<array{relativePath: string, alias: string|null, description: string, manualContent: string, keyOrder: list<string>}>  $existingNotes
      * @param  array<string, true>  $expectedAliases
      * @param  array<string, true>  $expectedPaths
      * @return array{0: int, 1: list<string>}

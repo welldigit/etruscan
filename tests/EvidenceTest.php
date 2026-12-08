@@ -268,3 +268,17 @@ test('the evidence files are rejected when their version or shape is wrong', fun
         ->and($history->read($this->vaultPath))->toBeNull()
         ->and(app(LookupNode::class)->handle(new Request(['alias' => 'Nothing']))->content())->not->toBeNull();
 });
+
+test('a test whose folders place it in another part of the code does not mirror a class of the same name', function () {
+    File::ensureDirectoryExists($this->root.'/src/Billing/Enums');
+    File::put($this->root.'/src/Billing/Enums/Plan.php', "<?php\n\nnamespace Fixture\\Evidence\\Billing\\Enums;\n\nenum Plan: string\n{\n    case Free = 'free';\n}\n");
+    File::ensureDirectoryExists($this->root.'/tests/Feature/Admin/Pages');
+    File::put($this->root.'/tests/Feature/Admin/Pages/PlanTest.php', "<?php\n\ntest('plan page', fn () => true);\n");
+    File::ensureDirectoryExists($this->root.'/tests/Unit/Fixture/Evidence/Billing/Enums');
+    File::put($this->root.'/tests/Unit/Fixture/Evidence/Billing/Enums/PlanTest.php', "<?php\n\ntest('plan enum', fn () => true);\n");
+
+    $this->artisan('etruscan:generate')->assertSuccessful();
+
+    expect(app(TestTraceIndex::class)->item($this->vaultPath, 'class:Fixture\Evidence\Billing\Enums\Plan')['direct'] ?? null)
+        ->toBe([$this->root.'/tests/Unit/Fixture/Evidence/Billing/Enums/PlanTest.php']);
+});
