@@ -23,6 +23,7 @@ files.
 - [[node-trace]]
 - [[note-trust-reminder]]
 - [[source-reference-trace]]
+- [[text-clipper]]
 - [[trace-direction]]
 - [[truncation-notice]]
 - [[usage-event-type]]

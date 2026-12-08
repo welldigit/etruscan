@@ -20,5 +20,8 @@ backs up to the last break so a block of human markdown is never cut mid-line.
 
 ## Referenced by
 
+- [[etruscan-review]]
+- [[knowledge-lens]]
 - [[lookup-node]]
 - [[node-summary-line]]
+- [[trace-node]]

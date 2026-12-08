@@ -17,6 +17,8 @@ constant names do not become class references. Docblocks are not used as descrip
 
 ## References
 
+- [[body-fingerprinter]]
+- [[etruscan-spec]]
 - [[reference-evidence]]
 
 ## Referenced by

@@ -23,4 +23,5 @@ one-line change rather than a hunt across three surfaces.
 
 - [[etruscan-config]]
 - [[etruscan-usage]]
+- [[map-digest-renderer]]
 - [[usage-page-renderer]]

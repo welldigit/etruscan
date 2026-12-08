@@ -19,6 +19,7 @@ drift apart.
 - [[context-footprint-calculator]]
 - [[graph-page-renderer]]
 - [[lookup-node]]
+- [[map-digest-renderer]]
 - [[map-overview-builder]]
 - [[map-search]]
 - [[node-graph-builder]]
