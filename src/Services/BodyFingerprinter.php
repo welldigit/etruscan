@@ -107,7 +107,7 @@ final class BodyFingerprinter
 
             private function readsNames(ClassMethod $method): bool
             {
-                return new NodeFinder()->findFirst($method->stmts ?? [], function (Node $node): bool {
+                return (new NodeFinder)->findFirst($method->stmts ?? [], function (Node $node): bool {
                     if ($node instanceof Variable && ! is_string($node->name)) {
                         return true;
                     }

@@ -86,7 +86,7 @@ final class ConfigItemReader
     private static function expression(string $contents, array $keys): ?string
     {
         try {
-            $ast = new ParserFactory()->createForHostVersion()->parse($contents);
+            $ast = (new ParserFactory)->createForHostVersion()->parse($contents);
         } catch (Error) {
             return null;
         }
@@ -120,7 +120,7 @@ final class ConfigItemReader
         });
         $traverser->traverse([$node]);
 
-        return new Standard()->prettyPrintExpr($node);
+        return (new Standard)->prettyPrintExpr($node);
     }
 
     private static function valueAt(Array_ $array, string $key): ?Expr
