@@ -153,16 +153,16 @@ test('markdown, GitHub annotations and JSON carry the same queue for CI', functi
     reviewEntry($this->knowledgePath, 'gone', 'human', ['Missing']);
     reviewStamp($this->sourcePath);
 
-    $this->artisan('etruscan:review', ['--format' => 'markdown'])
-        ->expectsOutputToContain('## Knowledge review')
-        ->expectsOutputToContain('| `draft` Title of draft | spec | unapproved | `etruscan:approve draft, or etruscan:reject draft` |')
-        ->assertSuccessful();
+    expect(Artisan::call('etruscan:review', ['--format' => 'markdown']))->toBe(0);
+    expect(Artisan::output())
+        ->toContain('## Knowledge review')
+        ->toContain('| `draft` Title of draft | spec | unapproved | `etruscan:approve draft, or etruscan:reject draft` |');
 
-    $this->artisan('etruscan:review', ['--format' => 'github'])
-        ->expectsOutputToContain('::error file=')
-        ->expectsOutputToContain('title=Knowledge [gone] broken::Missing names nothing')
-        ->expectsOutputToContain('::warning file=')
-        ->assertSuccessful();
+    expect(Artisan::call('etruscan:review', ['--format' => 'github']))->toBe(0);
+    expect(Artisan::output())
+        ->toContain('::error file=')
+        ->toContain('title=Knowledge [gone] broken::Missing names nothing')
+        ->toContain('::warning file=');
 
     expect(Artisan::call('etruscan:review', ['--format' => 'json']))->toBe(0);
 
