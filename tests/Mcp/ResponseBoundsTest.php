@@ -185,3 +185,16 @@ test('an oversized human-notes section is clipped and names the file holding the
         ->and($text)->toContain('verbose.md')
         ->and($text)->toContain('A deliberately long specification');
 });
+
+test('a neighbour description in a trace is clipped to a line, and lookup-node serves it whole', function () {
+    $text = (string) app(TraceNode::class)->handle(new Request(['alias' => 'hub']))->content();
+
+    preg_match_all('/^- \S+ — (.*)$/m', $text, $matches);
+
+    expect($matches[1])->toHaveCount(8);
+
+    foreach ($matches[1] as $description) {
+        expect(mb_strlen($description))->toBeLessThanOrEqual(TraceNode::NEIGHBOUR_DESCRIPTION_LIMIT)
+            ->and($description)->toEndWith('...');
+    }
+});

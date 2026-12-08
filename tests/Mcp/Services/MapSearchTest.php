@@ -78,3 +78,28 @@ test('the generation marker is not searchable as an axis', function () {
 
     expect((new MapSearch)(['a' => $note], 'etruscan'))->toBe([]);
 });
+
+test('a whole word outranks the start of a word, which outranks a word buried in another', function () {
+    $notes = [
+        'shipping-label' => searchNote(alias: 'shipping-label', class: 'ShippingLabel', description: 'Prints the label for shipping.'),
+        'pinged-hosts' => searchNote(alias: 'pinged-hosts', class: 'PingedHosts'),
+        'probe' => searchNote(alias: 'probe', class: 'HttpProbe', description: 'Sends a ping to the host.'),
+        'unrelated' => searchNote(alias: 'unrelated', class: 'Unrelated', description: 'Nothing here.'),
+    ];
+
+    $aliases = array_map(static fn (ParsedNote $note): ?string => $note->alias, app(MapSearch::class)($notes, 'ping'));
+
+    expect($aliases)->toBe(['pinged-hosts', 'probe', 'shipping-label']);
+});
+
+test('camel-cased class names split into words, so a query in words finds them', function () {
+    $notes = [
+        'checker' => searchNote(alias: 'checker', class: 'MonitorCheckService'),
+        'other' => searchNote(alias: 'other', class: 'MonitoringDashboard'),
+    ];
+
+    $aliases = array_map(static fn (ParsedNote $note): ?string => $note->alias, app(MapSearch::class)($notes, 'monitor check'));
+
+    expect($aliases)->toBe(['checker'])
+        ->and(array_map(static fn (ParsedNote $note): ?string => $note->alias, app(MapSearch::class)($notes, 'MonitorCheckService')))->toBe(['checker']);
+});

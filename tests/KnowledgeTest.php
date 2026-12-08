@@ -81,6 +81,24 @@ afterEach(function () {
     File::deleteDirectory($this->knowledgePath.'-tests');
 });
 
+test('etruscan:new writes a rule\'s constraint from --from, --forbid and --unless, or commented examples without them', function () {
+    $this->artisan('etruscan:new', ['type' => 'rule', 'title' => 'Controllers never touch models', '--from' => 'kind: controller', '--forbid' => '{ kind: model }'])->assertSuccessful();
+
+    $content = File::get($this->knowledgePath.'/rules/controllers-never-touch-models.md');
+
+    expect($content)->toContain("from: { kind: controller }\nforbid: { kind: model }\n# unless: { domain: admin }\n")
+        ->and(app(KnowledgeBase::class)()['controllers-never-touch-models']->frontmatter['from'] ?? null)->toBe(['kind' => 'controller']);
+
+    $this->artisan('etruscan:new', ['type' => 'rule', 'title' => 'To be decided'])->assertSuccessful();
+
+    expect(File::get($this->knowledgePath.'/rules/to-be-decided.md'))->toContain("# from: { kind: controller }\n# forbid: { kind: model }\n")
+        ->and(File::get($this->knowledgePath.'/rules/controllers-never-touch-models.md'))->not->toContain('# from');
+
+    $this->artisan('etruscan:new', ['type' => 'spec', 'title' => 'No rule lines here', '--from' => 'kind: controller'])->assertSuccessful();
+
+    expect(File::get($this->knowledgePath.'/specs/no-rule-lines-here.md'))->not->toContain('from:');
+});
+
 test('etruscan:new scaffolds an entry bound to items, and refuses a duplicate id or an unknown type', function () {
     $this->artisan('etruscan:new', ['type' => 'spec', 'title' => 'Refunds are capped', '--about' => ['refunds', 'Ledger']])
         ->expectsOutputToContain('Created')

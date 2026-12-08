@@ -17,7 +17,11 @@ final readonly class MapSearch
 
     /**
      * Ranks notes against the query: alias match first, then class/fqcn,
-     * then axis values, then description text.
+     * then axis values, then description text. A word counts in full where
+     * it is a whole word, a little less as the start of one ("monitor" in
+     * "monitors"), and a token for presence only inside another word, so
+     * "ping" ranks the note about pings above the ones about shipping.
+     * CamelCase class names split into words first.
      *
      * The query is split into words — hyphens, underscores, backslashes and
      * dots count as spaces, so "monitor create", "monitor-create" and
@@ -91,18 +95,18 @@ final readonly class MapSearch
         $score = $normalizedAlias === $phrase ? 100 : 0;
 
         foreach ($tokens as $token) {
-            $tokenScore = str_contains($normalizedAlias, $token) ? 50 : 0;
+            $tokenScore = $this->weigh($normalizedAlias, $token, 50);
 
             foreach ($identities as $identity) {
-                $tokenScore += str_contains($identity, $token) ? 30 : 0;
+                $tokenScore += $this->weigh($identity, $token, 30);
             }
 
             foreach ($axisValues as $axisValue) {
-                $tokenScore += str_contains($axisValue, $token) ? 20 : 0;
+                $tokenScore += $this->weigh($axisValue, $token, 20);
             }
 
-            $tokenScore += str_contains($description, $token) ? 10 : 0;
-            $tokenScore += str_contains($manual, $token) ? 5 : 0;
+            $tokenScore += $this->weigh($description, $token, 10);
+            $tokenScore += $this->weigh($manual, $token, 5);
 
             if ($tokenScore === 0) {
                 return 0;
@@ -114,8 +118,30 @@ final readonly class MapSearch
         return $score;
     }
 
+    /**
+     * The weight a token earns in a normalized text: full for a whole word,
+     * three fifths for the start of a word, one point anywhere else (enough
+     * to be found, never enough to outrank a real word), nothing when absent.
+     */
+    private function weigh(string $text, string $token, int $weight): int
+    {
+        if (! str_contains($text, $token)) {
+            return 0;
+        }
+
+        $quoted = preg_quote($token, '/');
+
+        return match (true) {
+            preg_match('/(?:^| )'.$quoted.'(?: |$)/', $text) === 1 => $weight,
+            preg_match('/(?:^| )'.$quoted.'/', $text) === 1 => intdiv($weight * 3, 5),
+            default => 1,
+        };
+    }
+
     private function normalize(string $text): string
     {
-        return trim((string) preg_replace('/[\s\-_\\\\\/.:]+/', ' ', strtolower($text)));
+        $words = (string) preg_replace('/(?<=[a-z0-9])(?=[A-Z])/', ' ', $text);
+
+        return trim((string) preg_replace('/[\s\-_\\\\\/.:]+/', ' ', strtolower($words)));
     }
 }

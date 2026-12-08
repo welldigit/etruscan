@@ -65,7 +65,7 @@ final class TestTraceIndex
     public const int VERSION = 3;
 
     /** Request helpers whose first argument is the path: $this->get('/x'), get('/x') in Pest, visit('/x'). */
-    public const array PATH_FIRST = ['get', 'post', 'put', 'patch', 'delete', 'options', 'getjson', 'postjson', 'putjson', 'patchjson', 'deletejson', 'optionsjson', 'visit', 'from'];
+    public const array PATH_FIRST = ['get', 'post', 'put', 'patch', 'delete', 'options', 'getjson', 'postjson', 'putjson', 'patchjson', 'deletejson', 'optionsjson', 'visit'];
 
     /** Request helpers whose second argument is the path: $this->json('POST', '/x'), call('GET', '/x'). */
     public const array PATH_SECOND = ['json', 'call'];

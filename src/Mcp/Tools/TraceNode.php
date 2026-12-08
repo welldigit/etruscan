@@ -17,6 +17,7 @@ use WellDigit\Etruscan\Mcp\Services\MapReader;
 use WellDigit\Etruscan\Mcp\Services\NodeTrace;
 use WellDigit\Etruscan\Mcp\Services\SourceReferenceTrace;
 use WellDigit\Etruscan\Utilities\EtruscanConfig;
+use WellDigit\Etruscan\Utilities\TextClipper;
 
 #[IsReadOnly]
 #[\EtruscanNode('trace-node')]
@@ -28,6 +29,14 @@ final class TraceNode extends Tool
     private const int DEFAULT_DESCRIPTIONS = 8;
 
     private const int MAX_DESCRIPTIONS = 50;
+
+    /**
+     * Characters of each inlined neighbour description. A trace is a list of
+     * where to look next, not a stack of full notes: on a richly described
+     * map, sixteen whole descriptions made one hop cost thousands of tokens.
+     * lookup-node serves any of them whole.
+     */
+    public const int NEIGHBOUR_DESCRIPTION_LIMIT = 200;
 
     protected string $description = 'Lists the nodes one hop in or out of a node, plus paged source evidence (file:line, including unannotated callers). Static references only: dynamic wiring is not resolved, so no match does not prove no impact.';
 
@@ -172,7 +181,7 @@ final class TraceNode extends Tool
                 $spent++;
             }
 
-            $lines[] = '- '.$alias.($inline ? ' — '.$description : '');
+            $lines[] = '- '.$alias.($inline ? ' — '.TextClipper::clip($description, self::NEIGHBOUR_DESCRIPTION_LIMIT) : '');
         }
 
         if ($describable > $spent) {
