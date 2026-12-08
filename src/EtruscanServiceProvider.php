@@ -10,11 +10,14 @@ use Spatie\LaravelPackageTools\PackageServiceProvider;
 use WellDigit\Etruscan\Commands\EtruscanApproveCommand;
 use WellDigit\Etruscan\Commands\EtruscanCheckCommand;
 use WellDigit\Etruscan\Commands\EtruscanCommand;
+use WellDigit\Etruscan\Commands\EtruscanEvalCommand;
 use WellDigit\Etruscan\Commands\EtruscanExportCommand;
 use WellDigit\Etruscan\Commands\EtruscanGraphCommand;
 use WellDigit\Etruscan\Commands\EtruscanHotspotsCommand;
 use WellDigit\Etruscan\Commands\EtruscanMcpCommand;
 use WellDigit\Etruscan\Commands\EtruscanNewCommand;
+use WellDigit\Etruscan\Commands\EtruscanRejectCommand;
+use WellDigit\Etruscan\Commands\EtruscanReviewCommand;
 use WellDigit\Etruscan\Commands\EtruscanUsageCommand;
 use WellDigit\Etruscan\Commands\EtruscanVerifyCommand;
 use WellDigit\Etruscan\Mcp\EtruscanMcpServer;
@@ -24,6 +27,7 @@ use WellDigit\Etruscan\Mcp\Tools\RecordFinding;
 use WellDigit\Etruscan\Mcp\Tools\SearchMap;
 use WellDigit\Etruscan\Mcp\Tools\TraceNode;
 use WellDigit\Etruscan\Services\ReferenceIndex;
+use WellDigit\Etruscan\Utilities\EtruscanConfig;
 
 #[\EtruscanNode('etruscan-service-provider')]
 #[\EtruscanLayer('provider')]
@@ -46,6 +50,9 @@ final class EtruscanServiceProvider extends PackageServiceProvider
                 EtruscanVerifyCommand::class,
                 EtruscanApproveCommand::class,
                 EtruscanHotspotsCommand::class,
+                EtruscanReviewCommand::class,
+                EtruscanRejectCommand::class,
+                EtruscanEvalCommand::class,
             );
     }
 
@@ -60,7 +67,7 @@ final class EtruscanServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
-        if ($this->app->environment('production')) {
+        if ($this->app->environment('production') || ! EtruscanConfig::serveTools()) {
             return;
         }
 

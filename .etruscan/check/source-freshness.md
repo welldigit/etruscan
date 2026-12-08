@@ -17,6 +17,7 @@ to verify human prose or runtime wiring.
 ## References
 
 - [[etruscan-config]]
+- [[manifest-loader]]
 - [[reference-index]]
 - [[source-inventory]]
 

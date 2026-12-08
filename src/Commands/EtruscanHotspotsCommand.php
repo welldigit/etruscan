@@ -59,7 +59,7 @@ final class EtruscanHotspotsCommand extends Command
         }
 
         $items = $history['items'];
-        uksort($items, static fn (string $a, string $b): int => [$items[$b]['changes'], $a] <=> [$items[$a]['changes'], $b]);
+        uksort($items, static fn (string $a, string $b): int => [$items[$b]['edits'], $items[$b]['changes'], $a] <=> [$items[$a]['edits'], $items[$a]['changes'], $b]);
 
         $traces = $testTraceIndex->read($vaultPath)['items'] ?? [];
         $rows = [];
@@ -69,16 +69,27 @@ final class EtruscanHotspotsCommand extends Command
 
             $rows[] = [
                 $id,
-                $change['changes'],
+                $change['edits'],
+                $change['created'] ? 'yes' : 'no',
                 $change['last'],
-                $trace === null ? 0 : count($trace['direct']),
+                $trace === null ? 0 : count(array_unique([...$trace['direct'], ...$trace['routed'], ...$trace['executed']])),
                 $trace === null || $trace['coverage'] === null ? '-' : $trace['coverage'].'%',
                 $knowledge[$id] ?? 0,
             ];
         }
 
-        $this->info(sprintf('Most-changed items over the last %d commit(s):', $history['commits']));
-        $this->table(['Item', 'Changes', 'Last', 'Tests', 'Coverage', 'Knowledge'], $rows);
+        $this->info(sprintf('Most-edited items over the last %d commit(s), by %d author(s), since %s:', $history['commits'], $history['authors'], $history['first'] ?? '-'));
+
+        $thin = HistoryIndex::thinness($history);
+
+        if ($thin !== []) {
+            $this->warn(sprintf(
+                '  This history is thin (%s): edit counts mostly show what is new, not what is risky. Read co-change and the Tests and Knowledge columns first; rank by edits once more people and months have passed.',
+                implode(', ', $thin),
+            ));
+        }
+
+        $this->table(['Item', 'Edits', 'Created here', 'Last', 'Tests', 'Coverage', 'Knowledge'], $rows);
         $this->line('  A hot item with no tests or no knowledge is where the next spec, decision or test pays off most.');
 
         return self::SUCCESS;

@@ -16,4 +16,7 @@ Immutable facts of one scanned class, node or not — the alias is null when the
 ## Referenced by
 
 - [[codebase-scanner]]
+- [[item-resolver]]
+- [[kind-resolver]]
 - [[node-graph-builder]]
+- [[rule-checker]]

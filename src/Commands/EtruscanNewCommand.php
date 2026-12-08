@@ -22,8 +22,11 @@ use WellDigit\Etruscan\Utilities\EtruscanConfig;
         {type : spec, decision, finding, note, rule or term}
         {title : One line saying what the entry is about}
         {--id= : The permanent id; defaults to a slug of the title}
-        {--about=* : An item the entry is about: alias, class:FQCN, FQCN or short class name (repeatable)}
-        {--agent : Mark the entry as agent-proposed until a person approves it}')]
+        {--about=* : An item the entry is about: alias, class:FQCN, FQCN, short class name or config:file.key (repeatable)}
+        {--agent : Mark the entry as agent-proposed until a person approves it}
+        {--from= : For a rule: the classes it governs, e.g. "kind: controller"}
+        {--forbid= : For a rule: what they must not reference, e.g. "kind: model"}
+        {--unless= : For a rule: exceptions, e.g. "domain: admin"}')]
 #[\EtruscanNode('etruscan-new')]
 #[\EtruscanLayer('command')]
 #[\EtruscanContext('knowledge')]
@@ -79,6 +82,7 @@ final class EtruscanNewCommand extends Command
             'title: '.$title,
             'status: active',
             'provenance: '.($this->option('agent') ? 'agent-proposed' : 'human'),
+            ...$this->ruleLines($type),
             'about:',
             ...array_map(static fn (string $item): string => '  - '.$item, $about),
             '---',
@@ -94,6 +98,34 @@ final class EtruscanNewCommand extends Command
         $this->line('  Write the entry, then run php artisan etruscan:generate to stamp its witnesses.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * A rule's constraint lives in its frontmatter. Given --from and
+     * --forbid, the scaffold writes them; without them it writes commented
+     * examples, so the shape is on the page but nothing is enforced until a
+     * person says what the rule is.
+     *
+     * @return list<string>
+     */
+    private function ruleLines(KnowledgeType $type): array
+    {
+        if ($type !== KnowledgeType::Rule) {
+            return [];
+        }
+
+        $lines = [];
+
+        foreach (['from' => 'kind: controller', 'forbid' => 'kind: model', 'unless' => 'domain: admin'] as $key => $example) {
+            $value = $this->option($key);
+            $selector = is_string($value) ? trim($value, " \t{}") : '';
+
+            $lines[] = $selector === ''
+                ? sprintf('# %s: { %s }', $key, $example)
+                : sprintf('%s: { %s }', $key, $selector);
+        }
+
+        return $lines;
     }
 
     private function prompt(KnowledgeType $type): string

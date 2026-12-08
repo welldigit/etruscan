@@ -16,6 +16,7 @@ something worth annotating.
 ## Referenced by
 
 - [[consultation-recorder]]
+- [[etruscan-usage]]
 - [[lookup-node]]
 - [[map-overview]]
 - [[search-map]]

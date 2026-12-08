@@ -198,6 +198,7 @@ provenance: human     # human, agent-proposed or human-approved
 about:
   - refund-order                    # an alias, class:FQCN, an FQCN or a unique short name
   - App\Domain\Billing\Ledger
+  - config:billing.refunds.window   # a key in config/billing.php
 witness:              # written by Etruscan; do not edit
   "App\Domain\Billing\Ledger": 4be1c09a7d21
   "refund-order": 9f3e2a10c4b8
@@ -209,11 +210,21 @@ Refunds are capped at the captured amount, never the authorised one.
 - a refund above the captured amount is refused
 ```
 
-`php artisan etruscan:new spec "A refund never exceeds the original charge" --about=refund-order` scaffolds one (`--agent` marks it agent-proposed). Only two lines are ever written by Etruscan: the `witness` block and, on approval, `provenance`.
+`php artisan etruscan:new spec "A refund never exceeds the original charge" --about=refund-order` scaffolds one (`--agent` marks it agent-proposed; a rule takes its constraint as `--from="kind: controller" --forbid="kind: model"`, or gets commented examples). Only two lines are ever written by Etruscan: the `witness` block and, on approval, `provenance`.
 
-**Freshness.** The witness records each item's hash when a person last checked the words: the hash of its public surface (class header, public method signatures, public constants and enum cases with their values, and public properties), or of its whole body with `strict: true`. So a spec about `RUNS_PER_PROMPT = 3` drifts when it becomes 4, while a private change leaves it alone. `etruscan:generate` stamps missing witnesses and never moves an existing one, except to restamp a witness taken under another hashing of the same code: after switching an entry to or from `strict`, or one stamped by 1.5, whose surface left out constants, cases and properties. When the code changes, the entry reads as **drifted** until a person re-reads it and runs `php artisan etruscan:verify refund-cap`; that witness change shows in the diff, so the statement is reviewed like any other. An entry naming a class that no longer exists is **broken**. `etruscan:check` reports broken references and malformed entries as errors, drifted and unstamped entries as warnings.
+**Freshness.** The witness records each item's hash when a person last checked the words: the hash of its public surface (class header, public method signatures, public constants and enum cases with their values, and public properties), or of its whole body with `strict: true`. So a spec about `RUNS_PER_PROMPT = 3` drifts when it becomes 4, while a private change leaves it alone. The body is hashed as parsed, not as typed: whitespace, comments and renamed local variables do not drift a strict entry, while a changed value, operator, call or parameter name does. A `config:file.key` reference witnesses the expression `config/file.php` declares for that key, read from the file rather than loaded, so `env('REFUND_WINDOW', 14)` drifts when its default changes and never because of the environment; `config:file` witnesses the whole file. `etruscan:generate` stamps missing witnesses and never moves an existing one, except to restamp a witness taken under another hashing of the same code: after switching an entry to or from `strict`, one stamped by 1.5, whose surface left out constants, cases and properties, or a strict one stamped by 1.6, which hashed the raw source. When the code changes, the entry reads as **drifted** until a person re-reads it and runs `php artisan etruscan:verify refund-cap`; that witness change shows in the diff, so the statement is reviewed like any other. An entry naming a class that no longer exists is **broken**. `etruscan:check` reports broken references and malformed entries as errors, drifted and unstamped entries as warnings.
 
 **Provenance.** An agent may draft knowledge, but only a person makes it trusted: an `agent-proposed` entry is served with a warning until `php artisan etruscan:approve <id>` promotes it to `human-approved`.
+
+**Reviewing.** Knowledge is only as good as the people who read it, so the review is one command. `php artisan etruscan:review` lists every entry that waits for a person, broken first, then drifted, then unapproved, each with what to run next. For a drifted entry it asks git what changed: the commit that wrote the witness is when a person last checked the words, so the review shows the commits and line counts of the class since then (`--diff` prints the diff). `--walk` steps through the queue and acts on each answer (approve, approve and verify, verify, reject, show the diff, skip). The bulk commands take several ids or a flag: `etruscan:approve --all` (with `--verify` to re-stamp the witnesses too), `etruscan:verify --drifted`, and `etruscan:reject <id>…`, which deletes agent drafts (a person's entry only with `--force`). Every one of these lands in `knowledge/` as a diff you commit.
+
+In CI, `--changed=<ref>` narrows the queue to entries whose file or code a pull request touched, `--format=github` turns it into annotations on the pull request, `--format=markdown` into a job summary, `--format=json` into data, and `--fail-on=drifted,broken` (or `unapproved`, or `any`) into a gate. `etruscan:check` prints how many entries wait and points at the review.
+
+```yaml
+- run: php artisan etruscan:check --fresh --strict
+- run: php artisan etruscan:review --changed=origin/${{ github.base_ref }} --format=github
+- run: php artisan etruscan:review --changed=origin/${{ github.base_ref }} --format=markdown >> "$GITHUB_STEP_SUMMARY"
+```
 
 **Through the map tools.** `lookup-node` takes a knowledge id and serves the entry with its freshness; node and inventory cards list the knowledge about the class (`id · type · title · provenance · freshness`), and `search-map` matches entry ids, titles and bodies. Every served entry ends with a trust line, for example `Trust: refund-cap · human · drifted — the code it describes changed since a person last checked it: verify in source.` Knowledge adds nothing to `map.md` and nothing to a reply that does not ask for it.
 
@@ -246,18 +257,19 @@ A selector is a map of `class` (FQCN globs, as in the manifest), `kind` or any a
 
 Two more facts about each inventory item come from places the code already keeps, and both are written by `etruscan:generate` into machine-local reports:
 
-- **Tests.** `{vault}/.reports/traces.json` lists, per class, the `*Test.php` files under `tests_path` that touch it (a static read, no test run), and tells two kinds apart. A **dedicated** test mirrors the class by name (`SuggestionAcceptControllerTest.php` for `SuggestionAcceptController`, which also covers a controller its test reaches only through `route()`) or declares it with `covers()` or `#[CoversClass]`. Any other test file that names the class only **mentions** it: a `User` model that every test creates is mentioned by a hundred files and may be tested by none. Helpers such as `tests/Pest.php` never count. Point `coverage_report` (`ETRUSCAN_COVERAGE`) at a Clover file, such as the one `pest --coverage-clover build/clover.xml` writes, and each class also carries its line coverage.
-- **History.** `{vault}/.reports/history.json` comes from one `git log` over the last `history_commits` commits. It is off by default: on a young repository every class has a handful of changes by one author, which says nothing. Set `history_commits` (`ETRUSCAN_HISTORY_COMMITS`) to 500 or so once the history is worth reading: how often each class changed, when it last changed, how many people changed it, and which classes usually change with it. Author identities are counted, never stored. Commits that touch more than 30 classes are left out of the "changes with" pairs, so a sweeping rename does not tie everything to everything.
+- **Tests.** `{vault}/.reports/traces.json` lists, per class, the `*Test.php` files under `tests_path` that touch it, and tells them apart. A **dedicated** test mirrors the class by name (`SuggestionAcceptControllerTest.php` for `SuggestionAcceptController`) or declares it with `covers()` or `#[CoversClass]`. A **routed** test requests the class's route: `route('monitors.index')`, `->get('/monitors')`, `$this->json('POST', "/monitors/{$id}")` or Pest's `get('/monitors')` are matched against the app's router, so a page test named after the page still counts for its controller (`link_routes`, on by default). Any other test file that names the class only **mentions** it: a `User` model that every test creates is mentioned by a hundred files and may be tested by none. Helpers such as `tests/Pest.php` never count. All of this is a static read; no test runs.
+- **Coverage.** Point `coverage_report` (`ETRUSCAN_COVERAGE`) at a Clover file (`pest --coverage-clover build/clover.xml`) and each class carries its line coverage. Point `test_coverage_report` (`ETRUSCAN_TEST_COVERAGE`) at a PHP coverage report (`pest --coverage-php build/coverage.php`), which records the tests that ran each line, and each class is tied to the test files that **executed** it, whatever they are called: the strongest link there is, and the one name matching cannot give.
+- **History.** `{vault}/.reports/history.json` comes from one `git log` over the last `history_commits` commits. It is off by default. Set `history_commits` (`ETRUSCAN_HISTORY_COMMITS`) to 500 or so: how often each class was edited after it was created (the commit that adds a file is not an edit of it, so a young repository no longer makes every class look busy), when it last changed, how many people changed it, and which classes are usually edited together. Author identities are counted, never stored. Commits that touch more than 30 classes are left out of the "changes with" pairs, so a sweeping rename does not tie everything to everything. When the history is too thin to rank by (one author, fewer than 100 commits, or most changed classes created in the window) the card and `etruscan:hotspots` say so beside the numbers, because co-change still holds where counts do not.
 
 `lookup-node` adds these as two short lines on the class's card, each only when its report exists:
 
 ```
 Evidence:
-tests: tests/Unit/RefundOrderTest.php · also named by 2 other test file(s) · line coverage 82.5%
-history: 14 change(s) in the last 500 commit(s), last on 2026-11-02, by 3 author(s) · usually changes with: class:App\Billing\Ledger (6)
+tests: tests/Unit/RefundOrderTest.php, tests/Feature/RefundPageTest.php (by route) · also named by 2 other test file(s) · executed by 4 test file(s) (…) · line coverage 82.5%
+history: 14 edit(s) in the last 500 commit(s), last on 2026-11-02, by 3 author(s) · usually changes with: class:App\Billing\Ledger (6)
 ```
 
-`php artisan etruscan:hotspots` puts them together: the most-changed classes beside their dedicated test count, coverage and the knowledge bound to them. A class that changes often and has no tests or no knowledge is where the next spec, decision or test pays off most.
+`php artisan etruscan:hotspots` puts them together: the most-edited classes beside their test count (dedicated, routed or executing), coverage and the knowledge bound to them. A class that changes often and has no tests or no knowledge is where the next spec, decision or test pays off most.
 
 ## If you are an agent
 
@@ -290,6 +302,8 @@ php artisan boost:update      # already using Boost? just refresh to pick up Etr
 ```
 
 Confirm they landed with `php artisan boost:list-skills` — you should see `etruscan-annotate`, `etruscan-navigate` and `etruscan-knowledge` sourced from `welldigit/etruscan`.
+
+**Upgrading.** `boost:update` refreshes package skills only where Boost installed them. If your project keeps skills in `.ai/skills/` (or `.claude/skills/`) as files or symlinks of its own, Boost treats the Etruscan ones as your overrides and leaves them on the old version. After a version bump, delete the three `etruscan-*` skill folders there and run `php artisan boost:update` again, or copy them from `vendor/welldigit/etruscan/resources/boost/skills/`.
 
 No Boost, or want the skills without the Composer package at all? Pull them straight from GitHub:
 
@@ -390,13 +404,18 @@ php artisan etruscan:check --fresh --strict       # the CI gate
 php artisan etruscan:check --baseline             # accept today's rule violations; only new ones fail
 
 php artisan etruscan:new spec "Title" --about=alias  # scaffold a knowledge entry (spec, decision, finding, note, rule, term)
-php artisan etruscan:verify refund-cap            # re-stamp after checking the words still hold
-php artisan etruscan:approve refund-cap           # promote an agent-proposed entry
+php artisan etruscan:review                       # the knowledge waiting for a person, and what changed since it was checked
+php artisan etruscan:review --walk                # step through it: approve, verify, reject
+php artisan etruscan:review --changed=origin/main --format=github  # in a pull request
+php artisan etruscan:verify refund-cap plan-limits  # re-stamp after checking the words still hold (--drifted for all)
+php artisan etruscan:approve refund-cap           # promote agent-proposed entries (--all; --verify also re-stamps)
+php artisan etruscan:reject draft-id              # delete agent drafts nobody stands behind
 
 php artisan etruscan:export                       # write the budgeted index for CLAUDE.md
 php artisan etruscan:export --stdout              # print it instead of writing
 php artisan etruscan:graph                        # self-contained HTML graph of the notes
-php artisan etruscan:hotspots                     # most-changed classes with tests, coverage and knowledge
+php artisan etruscan:hotspots                     # most-edited classes with tests, coverage and knowledge
+php artisan etruscan:eval                         # A/B real agent tasks with and without the map (etruscan-eval.php)
 php artisan etruscan:usage                        # how agents used the map, misses, unread knowledge
 php artisan etruscan:mcp                          # the MCP server (stdio)
 ```
@@ -411,8 +430,11 @@ php artisan etruscan:mcp                          # the MCP server (stdio)
 | `knowledge_path`   | `ETRUSCAN_KNOWLEDGE`                         | `'knowledge'`    | Folder of knowledge entries (specs, decisions, findings, notes, rules, terms), resolved against the app root |
 | `tests_path`       | `ETRUSCAN_TESTS`                             | `'tests'`        | Where tests tagged with a spec id (`->group('id')`, `#[Group('id')]`, `@group id`) are looked up |
 | `coverage_report`  | `ETRUSCAN_COVERAGE`                          | `null`           | A Clover coverage report; when set, test traces carry line coverage per class |
+| `test_coverage_report` | `ETRUSCAN_TEST_COVERAGE`                 | `null`           | A PHP coverage report (`--coverage-php`); when set, each class is tied to the test files that executed it |
+| `link_routes`      | `ETRUSCAN_LINK_ROUTES`                       | `true`           | Count a test that requests a route (`route('name')`, `->get('/path')`) as a test of the route's controller |
+| `serve_tools`      | `ETRUSCAN_TOOLS`                             | `true`           | Serve the map tools (standalone server and Boost); the bare arm of `etruscan:eval` turns them off |
 | `history_commits`  | `ETRUSCAN_HISTORY_COMMITS`                   | `0`              | Recent commits read for history evidence; off by default, try `500` |
-| `orientation_budget` | `ETRUSCAN_ORIENTATION_BUDGET`              | `1500`           | Token cap for `map.md`; over it, descriptions are clipped, then landmark lines capped per group. `0` turns the cap off |
+| `orientation_budget` | `ETRUSCAN_ORIENTATION_BUDGET`              | `1500`           | Token cap for `map.md`; over it, descriptions are clipped, then each group keeps its most important landmarks, one kind at a time. `0` turns the cap off |
 | `group_by`         | `ETRUSCAN_GROUP_BY`                          | `null` (flat)    | Axis key(s) for subfolder grouping; comma-separated list or array nests folders in order                    |
 | `generated_marker` | —                                            | `generated_by`   | Frontmatter key marking generated notes                                                                     |
 | `generated_value`  | —                                            | `etruscan`       | Value stamped under the marker key                                                                          |
@@ -474,8 +496,18 @@ php artisan etruscan:export --output=docs/map.md
 kinds, domains), then every landmark as a single line — alias, source path, and
 its description clipped to 140 characters — grouped by your `group_by` axis. It is
 capped by `orientation_budget` (1,500 tokens by default): over it, descriptions are
-shortened, then left out, then landmark lines are capped per group, and the file
+shortened, then left out; then each group keeps full lines only for its most
+important landmarks and names the next ones by alias on one line, and the file
 says what was cut. The map tools serve the rest on demand.
+
+Importance is how many classes reference a landmark, plus half of how many it
+references, plus extra for a human description and more for each knowledge entry
+about it. A group then takes turns between kinds: its best model, its best
+service, its best action and so on before any kind's second-best. Ranked by
+references alone, a large domain names its enums, exceptions and queries
+(everything points at them) and hides the services where the work happens; on a
+571-landmark map the turns put each domain's core service on the first lines. A
+shortened index also uses a three-line header, so the budget goes to landmarks.
 
 Once `{vault}/map.md` exists, every `etruscan:generate` refreshes it, so the
 committed index moves with the notes. An export written elsewhere with `--output`
@@ -613,13 +645,52 @@ php artisan etruscan:usage --html      # self-contained dashboard → {vault}/.r
 
 The `--html` dashboard is a single offline page like the graph view: stat cards, consultations per day with misses in red (watch them fall as you annotate), most-consulted nodes, and the annotation-candidate list — shareable with anyone, no tooling required.
 
-The report shows what the log proves: consultations per tool, the most-consulted nodes (the ones whose descriptions earn the most polish), and — the most valuable signal — **misses**: the exact aliases and queries agents asked for that the map could not answer. Investigate misses before adding annotations: terminology, the substring matcher, stale data, and absent functionality can all cause them. Consultations and misses measure retrieval activity; proving productivity gains requires comparing completed tasks for correctness, time, total tokens, and annotation maintenance.
+The report shows what the log proves: consultations per tool, the most-consulted nodes (the ones whose descriptions earn the most polish), and — the most valuable signal — **misses**: the exact aliases and queries agents asked for that the map could not answer. Investigate misses before adding annotations: terminology, the substring matcher, stale data, and absent functionality can all cause them. Consultations and misses measure retrieval activity; proving productivity gains requires comparing completed tasks for correctness, time and total tokens, which is what `etruscan:eval` does (next section).
 
 The report also totals the context the map actually served: characters per consultation, summed and shown as an estimated token count. The ratio is `etruscan.chars_per_token`, defaulting to 4 — a rule of thumb for English prose, and map payloads are denser than prose, so calibrate it against your own model and payloads with the recipe in the config file.
 
 Beside it the report prints the other half of the trade, which the log cannot see: the **map footprint** — how many characters the notes cost against how many characters of source they index — and the **always-on tool surface**, the description text that sits in context on every request whether or not a tool is called. Served characters say what the map delivered; these two say how much code it covers and what it costs to keep available.
 
 What this measures: every consultation through the MCP tools. What it cannot see: agents reading vault files directly (the skills steer them to the tools for exactly this reason). Disable recording with `ETRUSCAN_USAGE_TRACKING=false`; the tools keep answering either way. For a shared team log, edit `.etruscan/.reports/.gitignore` to un-ignore `usage.jsonl` (edit it — a deleted file is reseeded) and add `.etruscan/.reports/usage.jsonl merge=union` to `.gitattributes` so parallel branches merge cleanly.
+
+## Measuring whether the map helps
+
+Usage says the map is consulted; it cannot say whether agents finish tasks better for it. `etruscan:eval` measures that: it gives the same real tasks to an agent with the map and without it, and compares whether each task succeeded and what it cost.
+
+Write the tasks in `etruscan-eval.php` at the app root (keep it out of production like any dev file):
+
+```php
+<?php
+
+return [
+    // Any headless agent; {prompt} is replaced by the task. This is the default.
+    'agent' => ['claude', '-p', '{prompt}', '--output-format', 'json', '--permission-mode', 'acceptEdits'],
+    'runs' => 5,            // per task and arm; agent runs vary, so use five or more
+    'timeout' => 1800,      // seconds per agent run
+    'link' => ['vendor', 'node_modules', '.env'],   // shared into each worktree instead of reinstalled
+    'tasks' => [
+        'retry-delay' => [
+            'prompt' => 'Transport failures should be retried after 2 seconds like HTTP failures. Fix it and add a test.',
+            'check' => 'php artisan test --filter=RetryDelay',  // exit 0 means the task succeeded
+            'ref' => 'a1b2c3d',                                  // the commit to start from (default HEAD)
+        ],
+        // a real bug or feature from your history works best: its fix is the check
+    ],
+];
+```
+
+```bash
+php artisan etruscan:eval --dry-run          # the schedule
+php artisan etruscan:eval                    # run it
+php artisan etruscan:eval --task=retry-delay --runs=1 --keep   # one run, keep the worktrees to inspect
+php artisan etruscan:eval --report=.etruscan/.reports/eval/a.jsonl --report=.etruscan/.reports/eval/b.jsonl
+```
+
+Each run starts from a fresh git worktree at the task's ref, so your checkout is never touched. There are two arms by default. **map** is the project as an agent meets it every day. **bare** is the same checkout without the vault, the `@.etruscan/map.md` import, the Etruscan section of `CLAUDE.md` and `AGENTS.md`, and the Etruscan skills, with the map tools switched off (`ETRUSCAN_TOOLS=false`). Knowledge stays in both, so the difference is the map alone. Arms take turns in a rotating order, and each arm's changes are committed in the worktree before the agent starts, so the diff measured is the agent's own.
+
+The task's `check` decides success. Claude Code's JSON result gives turns, tokens (input, cache and output) and cost; any agent that prints the same keys is measured the same way, and one that prints none still gets time, success and diff size. Each run is one line in `{vault}/.reports/eval/<plan>-<time>.jsonl`, and the summary gives, per arm and per task, the pass rate and the median time, turns, tokens, cost and map tool calls, with the map arm's difference from the bare one. Medians, because one runaway session should not decide the answer; and the summary warns while a cell rests on fewer than five runs, because then a difference shows a direction, not a size.
+
+Define your own arms under `'arms'`: each may `remove` paths, `strip` regex patterns from files, set `env` and add agent `args`. A third arm without `knowledge/`, for example, measures what the knowledge adds on top of the map.
 
 ## Development
 

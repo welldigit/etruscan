@@ -21,6 +21,7 @@ relative and absolute inputs behave identically everywhere.
 
 - [[context-footprint-calculator]]
 - [[etruscan-config]]
+- [[etruscan-eval]]
 - [[etruscan-export]]
 - [[etruscan-graph]]
 - [[etruscan-usage]]

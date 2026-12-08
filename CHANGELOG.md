@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Fixes from the second pilot of 1.6, on a production Laravel app with an existing map of about 570 annotated classes, and the gaps both pilots left in the concept: a review loop people will actually run, a way to measure whether the map helps agents, an index that stays useful at hundreds of landmarks, and evidence that does not rest on file names or on a single author's history.
+
+### Added
+
+- **`etruscan:review`, the knowledge review queue.** Every entry waiting for a person (broken, then drifted, then agent-proposed) with the command that clears it. For a drifted entry git says what changed: the commits and line counts of the class since the commit that wrote its witness, the diff with `--diff`. `--walk` steps through the queue and approves, verifies, rejects or skips as the person answers. For CI, `--changed=<ref>` narrows it to the entries a pull request touched, `--format=github|markdown|json` puts it in annotations, a job summary or data, and `--fail-on=unapproved,drifted,broken` (or `any`) makes it a gate. `etruscan:check` prints how many entries wait.
+- **Bulk knowledge commands.** `etruscan:approve` and `etruscan:verify` take several ids, or `--all` (agent-proposed) and `--drifted`; `approve --verify` also re-stamps the witnesses. An unknown id fails the batch before anything is written. **`etruscan:reject`** deletes agent drafts, and a person's entry only with `--force`.
+- **`etruscan:eval`, an A/B harness for the map's main claim.** It gives the real tasks in `etruscan-eval.php` to a headless agent (Claude Code by default) in fresh git worktrees, once with the map and once without it (no vault, no map import, no Etruscan guidelines or skills, tools off), runs each task's own check, and compares pass rate and median time, turns, tokens and cost per arm and per task. Results are kept one JSON line per run in `.reports/eval/` and can be summarised together with `--report`. Arms are configurable.
+- **Tests are tied to controllers through their routes.** A test calling `route('name')`, `->get('/path')`, `$this->json('POST', "/path/{$id}")` or Pest's `get('/path')` counts as a routed test of the route's controller, read from the app's router (`link_routes`, on by default). Page-named feature tests no longer leave every controller untested.
+- **Tests are tied to classes by what they executed.** `test_coverage_report` (`ETRUSCAN_TEST_COVERAGE`) takes a PHP coverage report (`pest --coverage-php`), which records the tests that ran each line, and ties each class to the test files that executed it. `traces.json` is now version 3; `etruscan:generate` rewrites it.
+- **`serve_tools` (`ETRUSCAN_TOOLS`)** switches the map tools off, for the standalone server and for Boost.
+- **`etruscan:new rule` writes the constraint**: `--from`, `--forbid` and `--unless` become the selectors, and without them the scaffold carries commented examples.
+
+- **Knowledge can be about config.** An `about` entry `config:billing.refunds.window` witnesses the expression `config/billing.php` declares for that key, and `config:billing` the whole file. The file is read statically, never loaded, so `env('REFUND_WINDOW', 14)` drifts when its default changes and never because of the environment. A key that disappears makes the entry broken. Values kept in `config/` were invisible to drift before.
+
+### Changed
+
+- **History counts edits, and says when it is thin.** The commit that adds a file is no longer counted as a change of it, so on a young repository every class stops looking busy: cards and `etruscan:hotspots` rank by edits after creation, and co-change counts only commits that edit both classes. `history.json` (now version 2) records the authors and the window, and when the history is too thin to rank by (one author, under 100 commits, or most changed classes created in the window) cards and hotspots say so beside the numbers. A single-author history no longer prints "by 1 author(s)".
+- **A large `map.md` names the classes where the work happens.** Importance also counts what a landmark references (at half weight) and the knowledge entries about it, and each group takes turns between kinds, so a domain lists its best model, service, action and controller before any kind's second-best, instead of the enums, exceptions and queries everything points at. A shortened index uses a three-line header to give the budget back to landmarks.
+- **trace-node clips each inlined neighbour description to 200 characters**, so a hop on a richly described map stays a list of where to look; `lookup-node` still serves any of them whole.
+- **search-map ranks whole words first.** Camel-cased class names split into words, a whole-word match counts in full, the start of a word a little less, and a match buried inside another word only enough to be found, so "ping" no longer ranks notes about shipping first.
+
+### Fixed
+
+- **Adding a manifest no longer reorders every note's frontmatter.** Axes merged from manifest rules went ahead of the class's own attributes, so a rule naming an axis the attributes also set moved lines in hundreds of notes with no value changing. The attributes now keep their declared order, a regenerated note keeps the key order it already has, and a note whose content is unchanged is not rewritten.
+- **Strict drift ignores formatting.** The `strict: true` body hash is taken from the parsed code instead of the raw bytes: whitespace, line breaks, comments and renamed local variables no longer drift an entry, while a changed value, operator, call or parameter name still does. Locals keep their names in a method that reads variables by name (`compact()`, `extract()`, `get_defined_vars()`, `$$name`). A strict witness stamped by 1.6 is restamped by the next `etruscan:generate` rather than reported as drift.
+- **Test mirroring respects folders.** A test named after a class (`PlanTest.php` for `Plan`) is no longer its dedicated test when the test's folders place it elsewhere in the code: below a suite folder such as `Unit` or `Feature`, all its folders but one must appear in the class's namespace. A page test at `tests/Feature/Admin/Pages/PlanTest.php` stops counting as the test of an enum `App\Billing\Enums\Plan`, while `tests/Feature/Http/FooControllerTest.php` still mirrors its controller.
+- **A large map keeps its most important landmarks in `map.md`.** Over the orientation budget, each group used to keep its first few aliases in alphabetical order. Groups are now ranked by importance (see Changed): the top ones keep a full line with their file, and the next ones are named by alias on one line.
+- **Upgrading the skills through Boost is documented.** A project that keeps skills in `.ai/skills/` as its own files or symlinks has Boost treat the Etruscan ones as overrides and skip them on `boost:update`; the README says how to refresh them.
+
 ## [1.6.0] - 2026-12-08
 
 Fixes from the first pilot of 1.5 on a production Laravel app, and less noise in what agents load: git history is off until it is worth reading, and the MCP tool descriptions are half as long.

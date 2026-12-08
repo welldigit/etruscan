@@ -9,6 +9,7 @@ use WellDigit\Etruscan\Mcp\Services\KnowledgeLens;
 use WellDigit\Etruscan\Mcp\Tools\LookupNode;
 use WellDigit\Etruscan\Mcp\Tools\RecordFinding;
 use WellDigit\Etruscan\Mcp\Tools\SearchMap;
+use WellDigit\Etruscan\Payloads\ScannedClass;
 use WellDigit\Etruscan\Services\CodebaseScanner;
 use WellDigit\Etruscan\Services\FrontmatterParser;
 use WellDigit\Etruscan\Services\KnowledgeBase;
@@ -78,6 +79,24 @@ afterEach(function () {
     File::deleteDirectory($this->vaultPath);
     File::deleteDirectory($this->knowledgePath);
     File::deleteDirectory($this->knowledgePath.'-tests');
+});
+
+test('etruscan:new writes a rule\'s constraint from --from, --forbid and --unless, or commented examples without them', function () {
+    $this->artisan('etruscan:new', ['type' => 'rule', 'title' => 'Controllers never touch models', '--from' => 'kind: controller', '--forbid' => '{ kind: model }'])->assertSuccessful();
+
+    $content = File::get($this->knowledgePath.'/rules/controllers-never-touch-models.md');
+
+    expect($content)->toContain("from: { kind: controller }\nforbid: { kind: model }\n# unless: { domain: admin }\n")
+        ->and(app(KnowledgeBase::class)()['controllers-never-touch-models']->frontmatter['from'] ?? null)->toBe(['kind' => 'controller']);
+
+    $this->artisan('etruscan:new', ['type' => 'rule', 'title' => 'To be decided'])->assertSuccessful();
+
+    expect(File::get($this->knowledgePath.'/rules/to-be-decided.md'))->toContain("# from: { kind: controller }\n# forbid: { kind: model }\n")
+        ->and(File::get($this->knowledgePath.'/rules/controllers-never-touch-models.md'))->not->toContain('# from');
+
+    $this->artisan('etruscan:new', ['type' => 'spec', 'title' => 'No rule lines here', '--from' => 'kind: controller'])->assertSuccessful();
+
+    expect(File::get($this->knowledgePath.'/specs/no-rule-lines-here.md'))->not->toContain('from:');
 });
 
 test('etruscan:new scaffolds an entry bound to items, and refuses a duplicate id or an unknown type', function () {
@@ -164,7 +183,7 @@ test('generation stamps missing witnesses and never moves an existing one', func
         ->expectsOutputToContain('Knowledge [cap] has drifted: refunds changed since a person last checked it')
         ->assertSuccessful();
 
-    $this->artisan('etruscan:verify', ['id' => 'cap'])
+    $this->artisan('etruscan:verify', ['ids' => ['cap']])
         ->expectsOutputToContain('Verified [cap]')
         ->assertSuccessful();
 
@@ -211,10 +230,10 @@ test('etruscan:approve promotes an agent-proposed entry and leaves a human one a
     knowledgeEntry($this->knowledgePath.'/f.md', "id: draft\ntype: finding\ntitle: Draft\nprovenance: agent-proposed");
     knowledgeEntry($this->knowledgePath.'/g.md', "id: mine\ntype: finding\ntitle: Mine");
 
-    $this->artisan('etruscan:approve', ['id' => 'draft'])->expectsOutputToContain('Approved [draft]')->assertSuccessful();
-    $this->artisan('etruscan:approve', ['id' => 'mine'])->expectsOutputToContain('already human')->assertSuccessful();
-    $this->artisan('etruscan:approve', ['id' => 'nobody'])->expectsOutputToContain('No knowledge entry [nobody]')->assertFailed();
-    $this->artisan('etruscan:verify', ['id' => 'nobody'])->expectsOutputToContain('No knowledge entry [nobody]')->assertFailed();
+    $this->artisan('etruscan:approve', ['ids' => ['draft']])->expectsOutputToContain('Approved [draft]')->assertSuccessful();
+    $this->artisan('etruscan:approve', ['ids' => ['mine']])->expectsOutputToContain('already human')->assertSuccessful();
+    $this->artisan('etruscan:approve', ['ids' => ['nobody']])->expectsOutputToContain('No knowledge entry [nobody]; nothing was changed')->assertFailed();
+    $this->artisan('etruscan:verify', ['ids' => ['nobody']])->expectsOutputToContain('No knowledge entry [nobody]; nothing was changed')->assertFailed();
 
     expect(app(KnowledgeBase::class)()['draft']->provenance)->toBe(Provenance::HumanApproved);
 });
@@ -605,11 +624,11 @@ test('a public constant, an enum case or a public property changing drifts the s
     knowledgeTuning($this->fixtureDirectory, "    public const int RUNS = 4;\n    private const int SECRET = 2;\n    public int \$limit = 10;");
     $this->artisan('etruscan:check')->expectsOutputToContain('Knowledge [runs] has drifted: Tuning changed');
 
-    $this->artisan('etruscan:verify', ['id' => 'runs'])->assertSuccessful();
+    $this->artisan('etruscan:verify', ['ids' => ['runs']])->assertSuccessful();
     knowledgeTuning($this->fixtureDirectory, "    public const int RUNS = 4;\n    private const int SECRET = 2;\n    public int \$limit = 15;");
     $this->artisan('etruscan:check')->expectsOutputToContain('Knowledge [runs] has drifted: Tuning changed');
 
-    $this->artisan('etruscan:verify', ['id' => 'runs'])->assertSuccessful();
+    $this->artisan('etruscan:verify', ['ids' => ['runs']])->assertSuccessful();
     File::put($this->fixtureDirectory.'/State.php', "<?php\n\nnamespace Fixture\\Knowledge;\n\nenum State: string\n{\n    case Open = 'open';\n    case Closed = 'closed';\n    case Dominant = 'dominant';\n}\n");
     $this->artisan('etruscan:check')->expectsOutputToContain('Knowledge [runs] has drifted: State changed');
 });
@@ -713,9 +732,87 @@ test('an agent-proposed rule only warns until a person approves it', function ()
         ->expectsOutputToContain('The rule is agent-proposed, so this only warns; php artisan etruscan:approve ledger-no-refunds enforces it.')
         ->assertSuccessful();
 
-    $this->artisan('etruscan:approve', ['id' => 'ledger-no-refunds'])->assertSuccessful();
+    $this->artisan('etruscan:approve', ['ids' => ['ledger-no-refunds']])->assertSuccessful();
 
     $this->artisan('etruscan:check')
         ->doesntExpectOutputToContain('agent-proposed')
         ->assertFailed();
+});
+
+test('a strict entry ignores whitespace, comments and renamed locals, but not a changed value', function () {
+    $members = static fn (string $body): string => "    private const array THRESHOLDS = [30, 14, 7, 1];\n\n    public function warn(int \$daysLeft): bool\n    {\n{$body}\n    }";
+    knowledgeTuning($this->fixtureDirectory, $members("        \$thresholds = self::THRESHOLDS;\n\n        return in_array(\$daysLeft, \$thresholds, true);"));
+    knowledgeEntry($this->knowledgePath.'/specs/expiry.md', "id: expiry\ntype: spec\ntitle: Expiry warnings\nstrict: true\nabout: [Tuning]");
+
+    $this->artisan('etruscan:generate')->assertSuccessful();
+
+    // Reformatted, commented and a local renamed: the same code.
+    knowledgeTuning($this->fixtureDirectory, $members("        // The days we warn on.\n        \$warnOn   =   self::THRESHOLDS;\n        return in_array( \$daysLeft,\n            \$warnOn, true );"));
+    $this->artisan('etruscan:check')->doesntExpectOutputToContain('Knowledge [expiry] has drifted');
+
+    // A parameter is part of the call contract: renaming it drifts.
+    knowledgeTuning($this->fixtureDirectory, str_replace('$daysLeft', '$days', $members("        \$thresholds = self::THRESHOLDS;\n\n        return in_array(\$daysLeft, \$thresholds, true);")));
+    $this->artisan('etruscan:check')->expectsOutputToContain('Knowledge [expiry] has drifted: Tuning changed');
+
+    // A private value changing drifts.
+    knowledgeTuning($this->fixtureDirectory, str_replace('7, 1', '3, 1', $members("        \$thresholds = self::THRESHOLDS;\n\n        return in_array(\$daysLeft, \$thresholds, true);")));
+    $this->artisan('etruscan:check')->expectsOutputToContain('Knowledge [expiry] has drifted: Tuning changed');
+});
+
+test('renaming a local in a method that reads variables by name still drifts a strict entry', function () {
+    knowledgeTuning($this->fixtureDirectory, "    public function payload(): array\n    {\n        \$total = 1;\n\n        return compact('total');\n    }");
+    knowledgeEntry($this->knowledgePath.'/specs/payload.md', "id: payload\ntype: spec\ntitle: Payload\nstrict: true\nabout: [Tuning]");
+
+    $this->artisan('etruscan:generate')->assertSuccessful();
+
+    knowledgeTuning($this->fixtureDirectory, "    public function payload(): array\n    {\n        \$sum = 1;\n\n        return compact('total');\n    }");
+    $this->artisan('etruscan:check')->expectsOutputToContain('Knowledge [payload] has drifted: Tuning changed');
+});
+
+test('a strict witness of the raw source bytes is restamped rather than reported as drift', function () {
+    knowledgeTuning($this->fixtureDirectory, '    public const int RUNS = 3;');
+    $tuning = collect(app(CodebaseScanner::class)([$this->fixtureDirectory]))->firstWhere('fqcn', 'Fixture\Knowledge\Tuning');
+
+    assert($tuning instanceof ScannedClass);
+
+    expect($tuning->legacyBodyHash)->not->toBe($tuning->bodyHash);
+
+    knowledgeEntry($this->knowledgePath.'/specs/runs.md', "id: runs\ntype: spec\ntitle: Three runs\nstrict: true\nabout: [Tuning]\nwitness:\n  \"Tuning\": {$tuning->legacyBodyHash}");
+
+    $this->artisan('etruscan:check')->doesntExpectOutputToContain('has drifted')->expectsOutputToContain('Knowledge [runs] has no witness yet for Tuning');
+    $this->artisan('etruscan:generate')->expectsOutputToContain('Stamped witnesses on 1 knowledge entr')->assertSuccessful();
+
+    expect(app(KnowledgeBase::class)()['runs']->witness)->toBe(['Tuning' => $tuning->bodyHash]);
+});
+
+test('an entry about a config key drifts when the key the file declares changes, and breaks when it is gone', function () {
+    $configPath = $this->fixtureDirectory.'-config';
+    File::ensureDirectoryExists($configPath);
+    $original = app()->configPath();
+    app()->useConfigPath($configPath);
+
+    $config = static fn (string $threshold, string $delay = '2'): string => "<?php\n\nreturn [\n    'monitor' => [\n        'failure_threshold' => env('FAILURE_THRESHOLD', {$threshold}),\n        'retry_delay' => {$delay},\n    ],\n];\n";
+
+    try {
+        File::put($configPath.'/uptime.php', $config('2'));
+        knowledgeEntry($this->knowledgePath.'/specs/confirm.md', "id: confirm\ntype: spec\ntitle: Confirm before alerting\nabout: [config:uptime.monitor.failure_threshold]");
+
+        $this->artisan('etruscan:generate')->expectsOutputToContain('Stamped witnesses on 1 knowledge entr')->assertSuccessful();
+        $this->artisan('etruscan:check')->doesntExpectOutputToContain('Knowledge [confirm]');
+
+        // Reformatting the file, or changing another key, leaves it alone.
+        File::put($configPath.'/uptime.php', "<?php\n// Monitoring.\nreturn ['monitor' => ['failure_threshold' => env( 'FAILURE_THRESHOLD',2 ), 'retry_delay' => 5]];\n");
+        $this->artisan('etruscan:check')->doesntExpectOutputToContain('Knowledge [confirm]');
+
+        File::put($configPath.'/uptime.php', $config('3'));
+        $this->artisan('etruscan:check')->expectsOutputToContain('Knowledge [confirm] has drifted: config:uptime.monitor.failure_threshold changed');
+
+        File::put($configPath.'/uptime.php', "<?php\n\nreturn ['monitor' => []];\n");
+        $this->artisan('etruscan:check')
+            ->expectsOutputToContain('Knowledge [confirm] is about [config:uptime.monitor.failure_threshold], which names no key in the config files')
+            ->assertFailed();
+    } finally {
+        app()->useConfigPath($original);
+        File::deleteDirectory($configPath);
+    }
 });
