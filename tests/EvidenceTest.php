@@ -8,6 +8,7 @@ use WellDigit\Etruscan\Mcp\Tools\LookupNode;
 use WellDigit\Etruscan\Services\CodebaseScanner;
 use WellDigit\Etruscan\Services\HistoryIndex;
 use WellDigit\Etruscan\Services\TestTraceIndex;
+use WellDigit\Etruscan\Utilities\EtruscanConfig;
 
 function evidenceGit(string $root, string ...$arguments): void
 {
@@ -219,7 +220,7 @@ test('history is off unless a project opts in', function () {
     evidenceGit($this->root, 'commit', '-q', '-m', 'one');
     config()->offsetUnset('etruscan.history_commits');
 
-    expect(WellDigit\Etruscan\Utilities\EtruscanConfig::historyCommits())->toBe(0)
+    expect(EtruscanConfig::historyCommits())->toBe(0)
         ->and(app(HistoryIndex::class)->write($this->vaultPath, app(CodebaseScanner::class)([$this->root.'/src']), $this->root))->toBeNull();
 });
 
