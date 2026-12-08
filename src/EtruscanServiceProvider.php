@@ -15,6 +15,8 @@ use WellDigit\Etruscan\Commands\EtruscanGraphCommand;
 use WellDigit\Etruscan\Commands\EtruscanHotspotsCommand;
 use WellDigit\Etruscan\Commands\EtruscanMcpCommand;
 use WellDigit\Etruscan\Commands\EtruscanNewCommand;
+use WellDigit\Etruscan\Commands\EtruscanRejectCommand;
+use WellDigit\Etruscan\Commands\EtruscanReviewCommand;
 use WellDigit\Etruscan\Commands\EtruscanUsageCommand;
 use WellDigit\Etruscan\Commands\EtruscanVerifyCommand;
 use WellDigit\Etruscan\Mcp\EtruscanMcpServer;
@@ -46,6 +48,8 @@ final class EtruscanServiceProvider extends PackageServiceProvider
                 EtruscanVerifyCommand::class,
                 EtruscanApproveCommand::class,
                 EtruscanHotspotsCommand::class,
+                EtruscanReviewCommand::class,
+                EtruscanRejectCommand::class,
             );
     }
 

@@ -15,6 +15,7 @@ use WellDigit\Etruscan\Services\CodebaseScanner;
 use WellDigit\Etruscan\Services\DigestStalenessChecker;
 use WellDigit\Etruscan\Services\DuplicateAliasChecker;
 use WellDigit\Etruscan\Services\KnowledgeChecker;
+use WellDigit\Etruscan\Services\KnowledgeReviewQueue;
 use WellDigit\Etruscan\Services\NodeGraphBuilder;
 use WellDigit\Etruscan\Services\RuleBaseline;
 use WellDigit\Etruscan\Services\RuleChecker;
@@ -49,6 +50,7 @@ final class EtruscanCheckCommand extends Command
         KnowledgeChecker $knowledgeChecker,
         RuleChecker $ruleChecker,
         RuleBaseline $ruleBaseline,
+        KnowledgeReviewQueue $knowledgeReviewQueue,
     ): int {
         $scannedFolders = EtruscanConfig::scannedFolders();
         $vaultPath = EtruscanConfig::vaultPath();
@@ -99,6 +101,12 @@ final class EtruscanCheckCommand extends Command
                 ...((is_dir($vaultPath) || $this->option('fresh')) ? $structuralMapChecker($vaultPath, $notes) : []),
                 ...$brokenLinkChecker($vaultPath, $notes),
             ];
+        }
+
+        $waiting = count($knowledgeReviewQueue($scannedClasses));
+
+        if ($waiting > 0) {
+            $this->line(sprintf('  %d knowledge entr%s for a person; run php artisan etruscan:review', $waiting, $waiting === 1 ? 'y waits' : 'ies wait'));
         }
 
         return $this->report(findings: $findings, strict: (bool) $this->option('strict'));
