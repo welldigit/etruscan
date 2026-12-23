@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-23
+
 Fixes from the second pilot of 1.6, on a production Laravel app with an existing map of about 570 annotated classes, and the gaps both pilots left in the concept: a review loop people will actually run, a way to measure whether the map helps agents, an index that stays useful at hundreds of landmarks, and evidence that does not rest on file names or on a single author's history.
 
 ### Added
@@ -19,7 +21,6 @@ Fixes from the second pilot of 1.6, on a production Laravel app with an existing
 - **`serve_tools` (`ETRUSCAN_TOOLS`)** switches the map tools off, for the standalone server and for Boost.
 - **`trace-node` traces any class.** It takes an FQCN or a short class name as well as an alias, so the classes `search-map` lists without a note can be traced: one hop from the inventory, each neighbour with its alias or kind, plus the source evidence. A short name several classes share returns their full names.
 - **`etruscan:new rule` writes the constraint**: `--from`, `--forbid` and `--unless` become the selectors, and without them the scaffold carries commented examples.
-
 - **Knowledge can be about config.** An `about` entry `config:billing.refunds.window` witnesses the expression `config/billing.php` declares for that key, and `config:billing` the whole file. The file is read statically, never loaded, so `env('REFUND_WINDOW', 14)` drifts when its default changes and never because of the environment. A key that disappears makes the entry broken. Values kept in `config/` were invisible to drift before.
 
 ### Changed
