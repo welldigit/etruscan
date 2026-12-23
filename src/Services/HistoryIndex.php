@@ -16,8 +16,15 @@ use WellDigit\Etruscan\Utilities\ReportsDirectoryPreparer;
  * to `.reports/history.json`, machine-local like the inventory. Author
  * identities are counted, never stored.
  *
- * @phpstan-type HistoryItem array{changes: int, last: string, authors: int, partners: array<string, int>}
- * @phpstan-type HistoryData array{version: int, commits: int, items: array<string, HistoryItem>}
+ * The commit that adds a file is not an edit of it: on a young repository
+ * every class was created in the window, and counting that commit made
+ * "changes" measure how new a class is. So each item keeps its edits after
+ * creation apart, co-change only counts commits that edit both classes, and
+ * the history as a whole says when it is too thin to mean much (one author,
+ * few commits, most classes new), instead of serving noise as signal.
+ *
+ * @phpstan-type HistoryItem array{changes: int, edits: int, created: bool, last: string, authors: int, partners: array<string, int>}
+ * @phpstan-type HistoryData array{version: int, commits: int, authors: int, first: string|null, items: array<string, HistoryItem>}
  */
 #[\EtruscanNode('history-index')]
 #[\EtruscanLayer('service')]
@@ -26,7 +33,7 @@ final class HistoryIndex
 {
     public const string FILE_NAME = 'history.json';
 
-    public const int VERSION = 1;
+    public const int VERSION = 2;
 
     /** Commits touching more items than this are sweeping changes, left out of co-change. */
     public const int SWEEP_LIMIT = 30;
@@ -36,6 +43,12 @@ final class HistoryIndex
 
     /** A pair must change together at least this often to count as partners. */
     public const int PARTNER_MINIMUM = 2;
+
+    /** Below this many commits the history is thin. */
+    public const int THIN_COMMITS = 100;
+
+    /** Below this many authors the history is thin: nobody's changes can be told from anybody's. */
+    public const int THIN_AUTHORS = 2;
 
     /** @var array{key: string, data: HistoryData|null}|null */
     private ?array $memo = null;
@@ -70,6 +83,8 @@ final class HistoryIndex
         $stats = [];
         $pairs = [];
         $commits = 0;
+        $authors = [];
+        $first = null;
 
         foreach (explode("\x1e", $log) as $chunk) {
             $lines = array_values(array_filter(array_map(trim(...), explode("\n", $chunk)), static fn (string $line): bool => $line !== ''));
@@ -80,23 +95,34 @@ final class HistoryIndex
 
             $commits++;
             [$date, $author] = array_pad(explode("\x1f", array_shift($lines), 2), 2, '');
-            $ids = [];
+            $authorKey = hash('xxh3', strtolower($author));
+            $authors[$authorKey] = true;
+            $first = substr($date, 0, 10);
+            $touched = [];
 
-            foreach ($lines as $path) {
+            foreach ($lines as $line) {
+                $fields = explode("\t", $line);
+                $path = (string) end($fields);
+                $added = str_starts_with($fields[0], 'A') && count($fields) > 1;
+
                 foreach ($idsByPath[$path] ?? [] as $id) {
-                    $ids[$id] = true;
+                    $touched[$id] = ($touched[$id] ?? false) || $added;
                 }
             }
 
-            foreach (array_keys($ids) as $id) {
-                $stats[$id] ??= ['changes' => 0, 'last' => substr($date, 0, 10), 'authors' => []];
+            foreach ($touched as $id => $added) {
+                $stats[$id] ??= ['changes' => 0, 'edits' => 0, 'created' => false, 'last' => substr($date, 0, 10), 'authors' => []];
                 $stats[$id]['changes']++;
-                $stats[$id]['authors'][hash('xxh3', strtolower($author))] = true;
+                $stats[$id]['edits'] += $added ? 0 : 1;
+                $stats[$id]['created'] = $stats[$id]['created'] || $added;
+                $stats[$id]['authors'][$authorKey] = true;
             }
 
-            if (count($ids) > 1 && count($ids) <= self::SWEEP_LIMIT) {
-                foreach (array_keys($ids) as $id) {
-                    foreach (array_keys($ids) as $other) {
+            $edited = array_keys(array_filter($touched, static fn (bool $added): bool => ! $added));
+
+            if (count($edited) > 1 && count($touched) <= self::SWEEP_LIMIT) {
+                foreach ($edited as $id) {
+                    foreach ($edited as $other) {
                         if ($id !== $other) {
                             $pairs[$id][$other] = ($pairs[$id][$other] ?? 0) + 1;
                         }
@@ -113,6 +139,8 @@ final class HistoryIndex
 
             $items[$id] = [
                 'changes' => $stat['changes'],
+                'edits' => $stat['edits'],
+                'created' => $stat['created'],
                 'last' => $stat['last'],
                 'authors' => count($stat['authors']),
                 'partners' => array_slice($partners, 0, self::PARTNER_LIMIT, preserve_keys: true),
@@ -124,7 +152,7 @@ final class HistoryIndex
         ReportsDirectoryPreparer::prepare($vaultPath.'/.reports');
         File::replace(
             $this->path($vaultPath),
-            json_encode(['version' => self::VERSION, 'commits' => $commits, 'items' => (object) $items], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n",
+            json_encode(['version' => self::VERSION, 'commits' => $commits, 'authors' => count($authors), 'first' => $first, 'items' => (object) $items], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n",
             0666 & ~umask(),
         );
 
@@ -161,12 +189,33 @@ final class HistoryIndex
     }
 
     /**
+     * Why the history is too thin to rank by, or an empty list when it is
+     * not: one author means change counts say nothing about ownership or
+     * spread, few commits mean they say little at all, and a window in which
+     * most classes were created mostly measures how new each class is. The
+     * caller says so beside the numbers rather than hiding them.
+     *
+     * @param  HistoryData  $history
+     * @return list<string>
+     */
+    public static function thinness(array $history): array
+    {
+        $created = count(array_filter($history['items'], static fn (array $item): bool => $item['created']));
+
+        return array_values(array_filter([
+            $history['authors'] < self::THIN_AUTHORS ? sprintf('%d author', $history['authors']) : null,
+            $history['commits'] < self::THIN_COMMITS ? sprintf('%d commit(s)', $history['commits']) : null,
+            $history['items'] !== [] && $created * 2 > count($history['items']) ? sprintf('%d of %d changed classes were created in it', $created, count($history['items'])) : null,
+        ]));
+    }
+
+    /**
      * Newest first: the first time an item is seen is its last change.
      */
     private function gitLog(string $root, int $limit): ?string
     {
         $process = @proc_open(
-            ['git', '-C', $root, 'log', '--no-merges', '-n', (string) $limit, '--relative', '--name-only', '--format=%x1e%aI%x1f%ae'],
+            ['git', '-C', $root, 'log', '--no-merges', '-n', (string) $limit, '--relative', '--name-status', '--format=%x1e%aI%x1f%ae'],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
@@ -191,8 +240,12 @@ final class HistoryIndex
             return null;
         }
 
+        if (! is_int($data['commits'] ?? null) || ! is_int($data['authors'] ?? null)) {
+            return null;
+        }
+
         foreach ($data['items'] as $item) {
-            if (! is_array($item) || ! is_int($item['changes'] ?? null) || ! is_string($item['last'] ?? null) || ! is_array($item['partners'] ?? null)) {
+            if (! is_array($item) || ! is_int($item['changes'] ?? null) || ! is_int($item['edits'] ?? null) || ! is_string($item['last'] ?? null) || ! is_array($item['partners'] ?? null)) {
                 return null;
             }
         }

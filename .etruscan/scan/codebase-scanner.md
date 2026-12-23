@@ -19,10 +19,16 @@ autoloading.
 
 - [[axis-attribute-reader]]
 - [[class-fact-collector]]
+- [[inventory-classifier]]
+- [[manifest-loader]]
 - [[scanned-class]]
 
 ## Referenced by
 
+- [[etruscan-approve]]
 - [[etruscan-check]]
+- [[etruscan-export]]
 - [[etruscan-generate]]
 - [[etruscan-graph]]
+- [[etruscan-review]]
+- [[etruscan-verify]]

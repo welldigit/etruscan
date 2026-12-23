@@ -23,6 +23,7 @@ never dirties a diff.
 ## References
 
 - [[absolute-path-resolver]]
+- [[codebase-scanner]]
 - [[digest-path-resolver]]
 - [[etruscan-config]]
 - [[map-digest-renderer]]

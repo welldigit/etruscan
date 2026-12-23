@@ -36,7 +36,7 @@ The inventory is written to `{vault}/.reports/inventory.json`. It is machine-loc
 
 Most classes need no prose. The ones that do are **landmarks**: a class with `#[\EtruscanNode]`, or one listed under `landmarks` in the manifest. Each landmark gets a markdown **note** in `.etruscan/`: identity, axes, references in both directions, and a `## Description` that only a person (or an agent writing as one) fills in. Regeneration rewrites the derived sections and never touches the human words.
 
-`etruscan:export` writes `.etruscan/map.md`, the **orientation index**: an inventory summary (item count, kinds, domains) and one line per landmark, capped at 1,500 tokens by default. A project imports it into `CLAUDE.md` with `@.etruscan/map.md`, so every session starts knowing the shape of the codebase. When the index would exceed the budget it shortens itself in steps and says what it cut.
+`etruscan:export` writes `.etruscan/map.md`, the **orientation index**: an inventory summary (item count, kinds, domains) and one line per landmark, capped at 1,500 tokens by default. A project imports it into `CLAUDE.md` with `@.etruscan/map.md`, so every session starts knowing the shape of the codebase. When the index would exceed the budget it shortens itself in steps and says what it cut. On a large map it keeps the most important landmarks of each group (referenced by many, using many, described, or the subject of knowledge), taking turns between kinds so that a domain shows its models, services and actions rather than only the enums and exceptions everything points at.
 
 ### 3. Knowledge as Code: what must be true and why (human-owned)
 
@@ -65,6 +65,8 @@ Generation only ever fills in missing witnesses. Moving one is a person's statem
 
 **Provenance.** An entry is `human`, `agent-proposed` or `human-approved`. Agents may write knowledge (through the `record-finding` tool), but only a person makes it trusted, with `etruscan:approve <id>`. Every entry the tools serve ends with a **trust line**, for example `Trust: refund-cap · human · drifted — the code it describes changed since a person last checked it: verify in source.` An agent reads that line before repeating the claim.
 
+**The review loop.** Witnesses and provenance are worth only as much as the people who act on them, so acting is one command. `etruscan:review` is the queue: every broken, drifted or unapproved entry, with what to run next, and for a drifted one the commits and diff of the class since the commit that wrote its witness, which is when a person last checked the words. `--walk` steps through it; `approve --all`, `verify --drifted` and `reject` work in bulk. In a pull request, `review --changed=<base>` narrows the queue to the entries the change touched, and `--format=github`, `markdown` or `json` put it where reviewers look. Every decision is a diff under `knowledge/`.
+
 **Links to code and tests.** A spec is bound to code through its `about` list or a `#[\EtruscanSpec('refund-cap')]` on a class or method. Its tests are the ones the team already tags with its id: Pest `->group('refund-cap')`, PHPUnit `#[Group('refund-cap')]` or `@group refund-cap`. Looking up a spec shows what implements it and where it is tested; `etruscan:check` warns about an active spec with no code or no test.
 
 **Rules** turn knowledge into a gate. A `type: rule` entry has `from`, `forbid` and an optional `unless` selector, each a small map over `class` patterns, `kind` and axes:
@@ -79,8 +81,8 @@ unless: { domain: admin }
 
 ### 4. Evidence: how the code is tested and how it moves (derived)
 
-- **Test traces**: per class, the test files that name it, and its line coverage when a Clover report is configured (`coverage_report`).
-- **History**: from one `git log` over recent commits (`history_commits`, off by default; opt in once the repository has history worth reading): how often each class changed, when it last changed, how many people changed it, and which classes usually change with it. Author identities are counted, never stored.
+- **Test traces**: per class, the test files dedicated to it (they mirror its name or declare it with `covers()`), the ones that reach it through a route (`route('name')` or a request path, matched against the app's router), the ones that merely mention it, its line coverage from a Clover report (`coverage_report`), and the test files that executed it from a PHP coverage report (`test_coverage_report`), which ties tests to code by what ran rather than by name.
+- **History**: from one `git log` over recent commits (`history_commits`, off by default; opt in once the repository has history worth reading): how often each class was edited after it was created, when it last changed, how many people changed it, and which classes are usually edited together. Author identities are counted, never stored. When the history is too thin to rank by (one author, few commits, most classes new), cards and hotspots say so beside the numbers instead of serving noise as signal.
 
 Both appear as two short lines on a class's card, and together in `etruscan:hotspots`, which lists the most-changed classes beside their tests, coverage and knowledge. A class that changes often and has no tests or no knowledge is where the next spec or test pays off most.
 
@@ -163,7 +165,9 @@ Folders under `knowledge/` are a convention (`etruscan:new` follows it); the `ty
 | Rules | `RuleSelector`, `Rule`, `RuleChecker`, `RuleBaseline` |
 | Evidence | `TestTraceIndex`, `HistoryIndex` |
 | Serving | MCP tools in `src/Mcp/Tools`, `KnowledgeLens`, `EvidenceLens` |
-| Commands | `generate`, `check`, `export`, `graph`, `new`, `verify`, `approve`, `hotspots`, `usage`, `mcp` |
+| Review | `KnowledgeReviewQueue`, `WitnessHistory` |
+| Evaluation | `EvalPlanLoader`, `EvalRunner`, `EvalSummary` |
+| Commands | `generate`, `check`, `export`, `graph`, `new`, `review`, `verify`, `approve`, `reject`, `hotspots`, `usage`, `eval`, `mcp` |
 
 The package maps itself: every class in `src/` is a landmark, and `.etruscan/` is Etruscan's own map.
 
@@ -185,8 +189,8 @@ For a project with no specs at all, start with decisions and terms: they take mi
 **For people**
 
 - Change code as usual; run `etruscan:generate` before committing.
-- When check says an entry has drifted, re-read it. If it still holds, run `etruscan:verify <id>`; if not, edit the words and then verify.
-- Review `knowledge/` changes in pull requests like code. Approve good agent findings with `etruscan:approve <id>`; delete the rest.
+- Run `etruscan:review --walk` when check says entries wait. For a drifted entry, read the words beside the diff it shows; if they still hold, verify; if not, edit them and then verify.
+- Review `knowledge/` changes in pull requests like code. Approve good agent findings (`etruscan:approve`, several ids or `--all`); reject the rest (`etruscan:reject`).
 - Write a decision when you make one, a spec when you start a feature, a rule when a review comment repeats itself.
 
 **For agents**
@@ -199,12 +203,13 @@ For a project with no specs at all, start with decisions and terms: they take mi
 **In CI**
 
 - `etruscan:check --fresh --strict` fails on a stale map, broken knowledge, spec gaps (as warnings, failing under `--strict`) and new rule violations.
+- `etruscan:review --changed=<base> --format=github` annotates the pull request with the entries its change drifted or left unapproved; `--fail-on` makes that a gate if the team wants one.
 
 ### Measuring whether it helps
 
 - `etruscan:usage` reports what agents asked the tools, what they could not find (misses are the best guide to what to annotate or write next), how much context the map served, and which knowledge no agent ever looked up (candidates to prune, merge or retitle).
 - `etruscan:hotspots` shows where knowledge and tests are thinnest relative to how much the code moves.
-- To prove productivity, compare completed tasks with and without the map for correctness, time and total tokens; usage numbers alone measure activity, not value.
+- To prove productivity, compare completed tasks with and without the map for correctness, time and total tokens; usage numbers alone measure activity, not value. `etruscan:eval` does this: each task in `etruscan-eval.php` runs in a fresh git worktree once with the map and once without it (no vault, no map import or Etruscan guidance, tools off), the task's own check decides success, and the summary compares medians of time, turns, tokens and cost per arm and per task.
 
 ## What it is not
 
@@ -216,7 +221,6 @@ For a project with no specs at all, start with decisions and terms: they take mi
 ## Where it can go next
 
 - **Adapters for other languages.** The inventory and knowledge formats are neutral; a Rust or Go scanner can write the same `inventory.json` and reuse knowledge, checks and tools.
-- **Runtime evidence.** Per-test coverage from a test run, to tie specific tests to specific classes rather than by name.
 - **Richer rules.** Allow-lists and layer orderings on top of `from`/`forbid`/`unless`.
 
 ## Glossary

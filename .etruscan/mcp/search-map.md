@@ -19,6 +19,8 @@ annotation signal the system produces.
 
 - [[consultation-recorder]]
 - [[etruscan-config]]
+- [[inventory-index]]
+- [[knowledge-lens]]
 - [[map-reader]]
 - [[map-search]]
 - [[node-summary-line]]

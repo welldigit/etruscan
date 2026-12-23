@@ -44,9 +44,13 @@ witnessed through its `config:` key, so changing it drifts the entry.
   is about. It is saved as agent-proposed for a person to review.
 - Record only what a future reader can act on. Never record secrets,
   credentials or personal data. Do not restate what the code already says.
-- Do not edit `witness` or `provenance` lines yourself. People run
-  `php artisan etruscan:verify <id>` after checking an entry still holds,
-  and `php artisan etruscan:approve <id>` to accept an agent's draft.
+- Do not edit `witness` or `provenance` lines yourself, and do not run
+  `etruscan:approve`, `etruscan:verify` or `etruscan:reject` on your own
+  judgement: they are a person's statement. People run them, often from
+  `php artisan etruscan:review --walk`.
+- When a person asks you to help review knowledge, run
+  `php artisan etruscan:review --diff` and walk them through each entry
+  beside what changed in its code; run the commands they decide on.
 - When you change code an entry is about, say so in your summary, so a
   person can re-read the entry and verify it.
 

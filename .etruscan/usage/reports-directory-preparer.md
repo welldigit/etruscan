@@ -17,7 +17,11 @@ missing: a team that wants to commit the log edits the file, and their edit is n
 
 ## Referenced by
 
+- [[etruscan-eval]]
 - [[etruscan-graph]]
 - [[etruscan-usage]]
+- [[history-index]]
+- [[inventory-index]]
 - [[reference-index]]
+- [[test-trace-index]]
 - [[usage-recorder]]

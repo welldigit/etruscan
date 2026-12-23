@@ -23,6 +23,7 @@ self-links simply drop out.
 - [[note-content]]
 - [[reserved-axis-key]]
 - [[scanned-class]]
+- [[source-path-relativizer]]
 
 ## Referenced by
 

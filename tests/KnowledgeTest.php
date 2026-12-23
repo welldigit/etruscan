@@ -81,6 +81,24 @@ afterEach(function () {
     File::deleteDirectory($this->knowledgePath.'-tests');
 });
 
+test('etruscan:new writes a rule\'s constraint from --from, --forbid and --unless, or commented examples without them', function () {
+    $this->artisan('etruscan:new', ['type' => 'rule', 'title' => 'Controllers never touch models', '--from' => 'kind: controller', '--forbid' => '{ kind: model }'])->assertSuccessful();
+
+    $content = File::get($this->knowledgePath.'/rules/controllers-never-touch-models.md');
+
+    expect($content)->toContain("from: { kind: controller }\nforbid: { kind: model }\n# unless: { domain: admin }\n")
+        ->and(app(KnowledgeBase::class)()['controllers-never-touch-models']->frontmatter['from'] ?? null)->toBe(['kind' => 'controller']);
+
+    $this->artisan('etruscan:new', ['type' => 'rule', 'title' => 'To be decided'])->assertSuccessful();
+
+    expect(File::get($this->knowledgePath.'/rules/to-be-decided.md'))->toContain("# from: { kind: controller }\n# forbid: { kind: model }\n")
+        ->and(File::get($this->knowledgePath.'/rules/controllers-never-touch-models.md'))->not->toContain('# from');
+
+    $this->artisan('etruscan:new', ['type' => 'spec', 'title' => 'No rule lines here', '--from' => 'kind: controller'])->assertSuccessful();
+
+    expect(File::get($this->knowledgePath.'/specs/no-rule-lines-here.md'))->not->toContain('from:');
+});
+
 test('etruscan:new scaffolds an entry bound to items, and refuses a duplicate id or an unknown type', function () {
     $this->artisan('etruscan:new', ['type' => 'spec', 'title' => 'Refunds are capped', '--about' => ['refunds', 'Ledger']])
         ->expectsOutputToContain('Created')
@@ -165,7 +183,7 @@ test('generation stamps missing witnesses and never moves an existing one', func
         ->expectsOutputToContain('Knowledge [cap] has drifted: refunds changed since a person last checked it')
         ->assertSuccessful();
 
-    $this->artisan('etruscan:verify', ['id' => 'cap'])
+    $this->artisan('etruscan:verify', ['ids' => ['cap']])
         ->expectsOutputToContain('Verified [cap]')
         ->assertSuccessful();
 
@@ -212,10 +230,10 @@ test('etruscan:approve promotes an agent-proposed entry and leaves a human one a
     knowledgeEntry($this->knowledgePath.'/f.md', "id: draft\ntype: finding\ntitle: Draft\nprovenance: agent-proposed");
     knowledgeEntry($this->knowledgePath.'/g.md', "id: mine\ntype: finding\ntitle: Mine");
 
-    $this->artisan('etruscan:approve', ['id' => 'draft'])->expectsOutputToContain('Approved [draft]')->assertSuccessful();
-    $this->artisan('etruscan:approve', ['id' => 'mine'])->expectsOutputToContain('already human')->assertSuccessful();
-    $this->artisan('etruscan:approve', ['id' => 'nobody'])->expectsOutputToContain('No knowledge entry [nobody]')->assertFailed();
-    $this->artisan('etruscan:verify', ['id' => 'nobody'])->expectsOutputToContain('No knowledge entry [nobody]')->assertFailed();
+    $this->artisan('etruscan:approve', ['ids' => ['draft']])->expectsOutputToContain('Approved [draft]')->assertSuccessful();
+    $this->artisan('etruscan:approve', ['ids' => ['mine']])->expectsOutputToContain('already human')->assertSuccessful();
+    $this->artisan('etruscan:approve', ['ids' => ['nobody']])->expectsOutputToContain('No knowledge entry [nobody]; nothing was changed')->assertFailed();
+    $this->artisan('etruscan:verify', ['ids' => ['nobody']])->expectsOutputToContain('No knowledge entry [nobody]; nothing was changed')->assertFailed();
 
     expect(app(KnowledgeBase::class)()['draft']->provenance)->toBe(Provenance::HumanApproved);
 });
@@ -606,11 +624,11 @@ test('a public constant, an enum case or a public property changing drifts the s
     knowledgeTuning($this->fixtureDirectory, "    public const int RUNS = 4;\n    private const int SECRET = 2;\n    public int \$limit = 10;");
     $this->artisan('etruscan:check')->expectsOutputToContain('Knowledge [runs] has drifted: Tuning changed');
 
-    $this->artisan('etruscan:verify', ['id' => 'runs'])->assertSuccessful();
+    $this->artisan('etruscan:verify', ['ids' => ['runs']])->assertSuccessful();
     knowledgeTuning($this->fixtureDirectory, "    public const int RUNS = 4;\n    private const int SECRET = 2;\n    public int \$limit = 15;");
     $this->artisan('etruscan:check')->expectsOutputToContain('Knowledge [runs] has drifted: Tuning changed');
 
-    $this->artisan('etruscan:verify', ['id' => 'runs'])->assertSuccessful();
+    $this->artisan('etruscan:verify', ['ids' => ['runs']])->assertSuccessful();
     File::put($this->fixtureDirectory.'/State.php', "<?php\n\nnamespace Fixture\\Knowledge;\n\nenum State: string\n{\n    case Open = 'open';\n    case Closed = 'closed';\n    case Dominant = 'dominant';\n}\n");
     $this->artisan('etruscan:check')->expectsOutputToContain('Knowledge [runs] has drifted: State changed');
 });
@@ -714,7 +732,7 @@ test('an agent-proposed rule only warns until a person approves it', function ()
         ->expectsOutputToContain('The rule is agent-proposed, so this only warns; php artisan etruscan:approve ledger-no-refunds enforces it.')
         ->assertSuccessful();
 
-    $this->artisan('etruscan:approve', ['id' => 'ledger-no-refunds'])->assertSuccessful();
+    $this->artisan('etruscan:approve', ['ids' => ['ledger-no-refunds']])->assertSuccessful();
 
     $this->artisan('etruscan:check')
         ->doesntExpectOutputToContain('agent-proposed')

@@ -183,6 +183,35 @@ final class EtruscanConfig
     }
 
     /**
+     * Absolute path to a PHP coverage report (`--coverage-php`), or null.
+     * When set, each class is tied to the test files that executed it.
+     */
+    public static function testCoverageReport(): ?string
+    {
+        $value = config('etruscan.test_coverage_report');
+
+        return is_string($value) && $value !== '' ? AbsolutePathResolver::resolve($value) : null;
+    }
+
+    /**
+     * Whether the map tools are served at all. Off, neither the standalone
+     * server nor Laravel Boost offers them: the bare arm of etruscan:eval
+     * switches them off this way, through ETRUSCAN_TOOLS=false.
+     */
+    public static function serveTools(): bool
+    {
+        return (bool) config('etruscan.serve_tools', true);
+    }
+
+    /**
+     * Whether tests that request a route count as tests of its controller.
+     */
+    public static function linkRoutes(): bool
+    {
+        return (bool) config('etruscan.link_routes', true);
+    }
+
+    /**
      * How many recent commits the history evidence reads; zero or less
      * switches it off.
      */

@@ -15,6 +15,7 @@ Which MCP tool answered: lookup, search, trace or overview.
 ## Referenced by
 
 - [[consultation-recorder]]
+- [[etruscan-usage]]
 - [[lookup-node]]
 - [[map-overview]]
 - [[search-map]]

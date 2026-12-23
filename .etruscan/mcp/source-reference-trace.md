@@ -18,6 +18,7 @@ status is current. Every page states the unresolved scope.
 
 - [[etruscan-config]]
 - [[reference-index]]
+- [[source-path-relativizer]]
 - [[trace-direction]]
 
 ## Referenced by

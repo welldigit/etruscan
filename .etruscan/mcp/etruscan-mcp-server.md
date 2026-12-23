@@ -20,6 +20,7 @@ structurally instead of being globbed.
 
 - [[lookup-node]]
 - [[map-overview]]
+- [[record-finding]]
 - [[search-map]]
 - [[trace-node]]
 

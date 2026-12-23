@@ -19,7 +19,10 @@ suggests the closest aliases.
 
 - [[consultation-recorder]]
 - [[etruscan-config]]
+- [[evidence-lens]]
 - [[identity-frontmatter-key]]
+- [[inventory-index]]
+- [[knowledge-lens]]
 - [[map-reader]]
 - [[node-lookup]]
 - [[note-trust-reminder]]

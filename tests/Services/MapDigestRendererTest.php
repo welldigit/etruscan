@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\File;
 use WellDigit\Etruscan\Payloads\ParsedNote;
+use WellDigit\Etruscan\Payloads\ScannedClass;
 use WellDigit\Etruscan\Services\MapDigestRenderer;
 use WellDigit\Etruscan\Utilities\NodeSummaryLine;
 use WellDigit\Etruscan\Utilities\TokenEstimator;
@@ -86,7 +88,7 @@ test('an axis no node carries falls back the way map-overview does', function ()
     expect($digest)->toContain('grouped by [context]');
 });
 
-test('over budget, each group keeps its most-referenced landmarks first and names the next ones by alias', function () {
+test('over budget, each group keeps its most important landmarks first and names the next ones by alias', function () {
     $notes = [];
 
     foreach (range(1, 60) as $index) {
@@ -107,7 +109,8 @@ test('over budget, each group keeps its most-referenced landmarks first and name
 
     expect($landmarkLines[0])->toStartWith('- node-50 (src/node-50.php)')
         ->and($landmarkLines[1])->toStartWith('- node-30 (src/node-30.php)')
-        ->and($digest)->toContain('most-referenced landmark(s)')
+        ->and($digest)->toContain('most important landmark(s), one kind at a time')
+        ->and($digest)->not->toContain('This is an index of the code')
         ->and($digest)->toMatch('/- also: node-\d\d, node-\d\d/')->not->toContain('- also: node-50')
         ->and(TokenEstimator::estimate(strlen($digest)))->toBeLessThanOrEqual(400);
 });
@@ -121,4 +124,55 @@ test('the ranked index renders byte-identically every time', function () {
 
     expect(app(MapDigestRenderer::class)($notes, 'context', 'generated_by', budget: 400))
         ->toBe(app(MapDigestRenderer::class)($notes, 'context', 'generated_by', budget: 400));
+});
+
+test('over budget, the order takes turns between kinds, counts what a landmark uses, and lifts the ones knowledge is about', function () {
+    $knowledgePath = sys_get_temp_dir().'/etruscan-digest-kb-'.uniqid();
+    File::ensureDirectoryExists($knowledgePath);
+    File::put($knowledgePath.'/plan.md', "---\nid: plan-limits\ntype: spec\nabout:\n  - quiet-service\n  - Fixture\\Digest\\Missing\n---\n\nWords.\n");
+    config()->set('etruscan.knowledge_path', $knowledgePath);
+
+    $notes = [];
+    $inventory = [];
+    $kinds = ['model' => 3, 'enum' => 6, 'service' => 3];
+
+    foreach ($kinds as $kind => $count) {
+        foreach (range(1, $count) as $index) {
+            $alias = $kind.'-'.$index;
+            $fqcn = 'Fixture\\Digest\\'.ucfirst($kind).$index;
+            $notes[$alias] = new ParsedNote(
+                alias: $alias,
+                frontmatter: ['alias' => $alias, 'fqcn' => $fqcn, 'source' => 'src/'.$alias.'.php', 'context' => 'monitor', 'generated_by' => 'etruscan'],
+                description: '',
+                manual: '',
+                links: $kind === 'service' && $index === 2 ? array_fill(0, 30, 'x') : [],
+                referencedBy: array_fill(0, $kind === 'enum' ? 20 - $index : 10 - $index, 'someone'),
+            );
+            $inventory[] = new ScannedClass(fqcn: $fqcn, axes: [], references: [], sourcePath: '/src/'.$alias.'.php', alias: $alias, kind: $kind);
+        }
+    }
+
+    $notes['quiet-service'] = new ParsedNote(
+        alias: 'quiet-service',
+        frontmatter: ['alias' => 'quiet-service', 'fqcn' => 'Fixture\\Digest\\Quiet', 'source' => 'src/quiet.php', 'context' => 'monitor', 'layer' => 'service', 'generated_by' => 'etruscan'],
+        description: '',
+        manual: '',
+        links: [],
+        referencedBy: [],
+    );
+    $inventory[] = new ScannedClass(fqcn: 'Fixture\\Digest\\Quiet', axes: [], references: [], sourcePath: '/src/quiet.php', alias: 'quiet-service', kind: 'service');
+
+    $digest = app(MapDigestRenderer::class)($notes, 'context', 'generated_by', $inventory, budget: 260);
+    preg_match_all('/^- ([a-z]+-[a-z0-9]+) \(/m', $digest, $full);
+    preg_match('/^- also: (.*)$/m', $digest, $also);
+    $order = [...$full[1], ...explode(', ', $also[1] ?? '')];
+
+    expect(array_slice($order, 0, 6))->toBe(['service-2', 'enum-1', 'model-1', 'quiet-service', 'enum-2', 'model-2'])
+        ->and(TokenEstimator::estimate(strlen($digest)))->toBeLessThanOrEqual(260);
+
+    $withoutInventory = app(MapDigestRenderer::class)($notes, 'context', 'generated_by', budget: 260);
+
+    expect($withoutInventory)->toContain('quiet-service');
+
+    File::deleteDirectory($knowledgePath);
 });

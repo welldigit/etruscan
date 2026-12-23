@@ -19,6 +19,7 @@ any tool.
 
 ## Referenced by
 
+- [[knowledge-lens]]
 - [[lookup-node]]
 - [[map-overview]]
 - [[trace-node]]

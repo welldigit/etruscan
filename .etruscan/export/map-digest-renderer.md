@@ -18,8 +18,13 @@ cache it exists to fill.
 
 ## References
 
+- [[etruscan-config]]
+- [[identity-frontmatter-key]]
+- [[item-resolver]]
+- [[knowledge-base]]
 - [[map-overview-builder]]
 - [[node-summary-line]]
+- [[token-estimator]]
 
 ## Referenced by
 
