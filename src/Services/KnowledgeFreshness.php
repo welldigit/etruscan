@@ -68,6 +68,7 @@ final readonly class KnowledgeFreshness
             ! $entry->provenance->trusted() => 'drafted by an agent and not yet approved by a person: verify in source before relying on it',
             $status === 'drifted' => 'the code it describes changed since a person last checked it: verify in source',
             $status === 'broken' => 'it names code that no longer exists: verify in source',
+            $status === 'current' && ! $entry->strict => 'human knowledge about intent; current covers signatures and constants, not method bodies: on anything checkable the source is the authority',
             default => 'human knowledge about intent; on anything checkable the source is the authority',
         };
 

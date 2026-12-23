@@ -21,13 +21,15 @@ afterEach(function () {
     File::deleteDirectory($this->root);
 });
 
-test('the boost guideline leads with the manifest, knowledge and trust lines, not attributes', function () {
+test('the boost guideline marks landmarks on the class and keeps the manifest for general rules', function () {
     $guideline = renderEtruscanGuideline();
 
     expect($guideline)->toContain('`etruscan.php` manifest')
         ->toContain('Trust: id · provenance · freshness')
         ->toContain('record-finding')
-        ->toContain('add it to `landmarks` in `etruscan.php`')
+        ->toContain("add `#[\EtruscanNode('kebab-alias')]` to it")
+        ->toContain('A class marked in both places fails `etruscan:check`')
+        ->not->toContain('Classify in the manifest, not in the code')
         ->toContain('`.etruscan/`')
         ->not->toContain('one note per class annotated with')
         ->not->toContain('.etruscan/map.md');

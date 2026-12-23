@@ -35,23 +35,25 @@ Then: write the attributes, run `php artisan etruscan:generate`, fix anything
 it rejects — and fill each new note's empty `## Description` slot by hand (see
 *The description is a specification*).
 
-## Manifest or attributes: decide first
+## What goes on the class, what goes in the manifest
 
-Etruscan can classify a codebase two ways, and the result is the same map:
+Both produce the same map, so each kind of statement has one home:
 
-- **The manifest** (`etruscan.php` at the app root): `rules` map FQCN
-  patterns to axes, `items` override one class, `landmarks` name the classes
-  that get a note (alias => FQCN), and `kinds` teach base types or class
-  globs. No source file changes.
-- **Attributes** on each class: `#[\EtruscanNode]` plus axis attributes.
+- **Attributes on the class** say anything about one class: that it is a
+  landmark (`#[\EtruscanNode]`), and an axis value of its own. They move with
+  a rename, go with a delete, and two branches never edit the same list.
+- **The manifest** (`etruscan.php` at the app root) holds the general rules:
+  `rules` map FQCN patterns to axes, and `kinds` teach base types or class
+  globs. Its `landmarks` (alias => FQCN) and `items` are for scanned classes
+  you cannot edit, such as generated or vendored code.
 
-Use the manifest when the project already has an `etruscan.php`, when
-Etruscan is installed as a dev dependency (attributes would put a dev
-package's names into production code), or when the folders already encode
-the taxonomy. Use attributes only when the project already annotates that
-way or the person asks for it. With the manifest, the workflow below is the
-same: the schema becomes `rules`, the node list becomes `landmarks`, and
-step 6 edits `etruscan.php` instead of the classes.
+When the folders already encode the taxonomy, write the schema as `rules` and
+put only `#[\EtruscanNode]` on the classes. Attributes are safe when Etruscan
+is a dev dependency: PHP never loads an attribute's class unless something
+reads it by reflection. A project that already lists its landmarks in the
+manifest keeps working; move an entry to its class by adding the attribute
+with the same alias and deleting the entry. Never leave a class in both:
+`etruscan:check` fails on it.
 
 ## Before you start
 

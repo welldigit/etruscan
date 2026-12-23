@@ -30,7 +30,7 @@ test('the index groups nodes by axis, one line each', function () {
         'invoice' => digestNote('invoice', 'A billable invoice.', 'billing'),
     ], 'context', 'generated_by');
 
-    expect($digest)->toContain('2 nodes, grouped by [context]')
+    expect($digest)->toContain('The landmarks, grouped by [context]')
         ->and($digest)->toContain('## billing')
         ->and($digest)->toContain('## monitor')
         ->and($digest)->toContain('- monitor (src/monitor.php) — The uptime monitor aggregate.')
@@ -162,15 +162,15 @@ test('over budget, the order takes turns between kinds, counts what a landmark u
     );
     $inventory[] = new ScannedClass(fqcn: 'Fixture\\Digest\\Quiet', axes: [], references: [], sourcePath: '/src/quiet.php', alias: 'quiet-service', kind: 'service');
 
-    $digest = app(MapDigestRenderer::class)($notes, 'context', 'generated_by', $inventory, budget: 260);
+    $digest = app(MapDigestRenderer::class)($notes, 'context', 'generated_by', $inventory, budget: 235);
     preg_match_all('/^- ([a-z]+-[a-z0-9]+) \(/m', $digest, $full);
     preg_match('/^- also: (.*)$/m', $digest, $also);
     $order = [...$full[1], ...explode(', ', $also[1] ?? '')];
 
     expect(array_slice($order, 0, 6))->toBe(['service-2', 'enum-1', 'model-1', 'quiet-service', 'enum-2', 'model-2'])
-        ->and(TokenEstimator::estimate(strlen($digest)))->toBeLessThanOrEqual(260);
+        ->and(TokenEstimator::estimate(strlen($digest)))->toBeLessThanOrEqual(235);
 
-    $withoutInventory = app(MapDigestRenderer::class)($notes, 'context', 'generated_by', budget: 260);
+    $withoutInventory = app(MapDigestRenderer::class)($notes, 'context', 'generated_by', budget: 235);
 
     expect($withoutInventory)->toContain('quiet-service');
 

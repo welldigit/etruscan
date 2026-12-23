@@ -27,9 +27,9 @@ return [
     'vault_path' => env('ETRUSCAN_VAULT', '.etruscan'),
 
     /*
-    | The inventory manifest: a PHP file returning rules (FQCN pattern =>
-    | axes), items (FQCN => axes), landmarks (alias => FQCN) and kinds (base
-    | type => kind). It classifies the code without attributes on every class.
+    | The inventory manifest: a PHP file returning the general rules (FQCN
+    | pattern => axes) and kinds (base type => kind), plus items (FQCN => axes)
+    | and landmarks (alias => FQCN) for scanned classes you cannot annotate.
     | Optional — without it every class is still inventoried. Relative paths
     | resolve against the application root.
     */

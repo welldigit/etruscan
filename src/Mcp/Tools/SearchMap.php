@@ -26,12 +26,12 @@ use WellDigit\Etruscan\Utilities\NodeSummaryLine;
 final class SearchMap extends Tool
 {
     /** Inventory classes with no note listed under the node matches. */
-    private const int INVENTORY_LIMIT = 5;
+    private const int INVENTORY_LIMIT = 10;
 
     /** Knowledge entries listed after the classes. */
     private const int KNOWLEDGE_LIMIT = 5;
 
-    protected string $description = 'Finds map nodes, unannotated classes and knowledge entries matching one term (alias, class name, axes, description, title). Returns one line each with alias and source path. Use it to turn a name or concept into an alias for lookup-node.';
+    protected string $description = 'Finds map nodes, unannotated classes and knowledge entries matching a name, some keywords or a whole sentence, such as a task title. Best matches first, one line each with alias and source path. Use it to turn a concept into an alias for lookup-node.';
 
     public function __construct(
         private readonly MapReader $mapReader,
@@ -48,7 +48,7 @@ final class SearchMap extends Tool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'query' => $schema->string()->description('One term, matched as a case-insensitive substring (not tokenised). Prefer a single distinctive word; retry with another rather than combining.')->required(),
+            'query' => $schema->string()->description('Keywords or a sentence. A match needs one of the words; matching more, and rarer, words ranks higher.')->required(),
         ];
     }
 

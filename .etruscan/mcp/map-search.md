@@ -10,14 +10,16 @@ generated_by: etruscan
 
 ## Description
 
-The ranking behind [[search-map]]: exact alias beats alias fragment beats class/fqcn beats axis
-value beats description text. Pure function of the parsed notes; no IO.
+What each part of a note is worth to [[search-map]]: exact alias first, then alias, class/fqcn, axis
+value, description and human notes. [[relevance-ranker]] does the matching. Pure function; no IO.
 
 ## References
 
 - [[etruscan-config]]
 - [[identity-frontmatter-key]]
 - [[parsed-note]]
+- [[relevance-ranker]]
+- [[search-query]]
 
 ## Referenced by
 

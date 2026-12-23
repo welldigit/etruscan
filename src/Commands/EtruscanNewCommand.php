@@ -82,6 +82,9 @@ final class EtruscanNewCommand extends Command
             'title: '.$title,
             'status: active',
             'provenance: '.($this->option('agent') ? 'agent-proposed' : 'human'),
+            // A spec says what the code does, and that lives in method bodies,
+            // which the default witness does not cover.
+            ...($type === KnowledgeType::Spec ? ['strict: true'] : []),
             ...$this->ruleLines($type),
             'about:',
             ...array_map(static fn (string $item): string => '  - '.$item, $about),

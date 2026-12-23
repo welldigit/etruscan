@@ -20,5 +20,5 @@ namespace WellDigit\Etruscan\Mcp\Tools;
 #[\EtruscanContext('mcp')]
 final class NoteTrustReminder
 {
-    public const string LINE = 'Verify any enforcement claim above (validation, authorization, expiry) in the source before repeating it.';
+    public const string LINE = 'Nothing checks a description against the code: verify any claim above about statuses, limits, validation or authorization in the source before repeating it.';
 }

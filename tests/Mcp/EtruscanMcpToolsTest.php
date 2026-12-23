@@ -270,7 +270,7 @@ test('a blank required argument is refused with a usable instruction', function 
         ->and((string) app(SearchMap::class)->handle(new Request(['query' => '']))->content())
         ->toContain('Provide a search query.')
         ->and((string) app(TraceNode::class)->handle(new Request(['alias' => '']))->content())
-        ->toContain('Provide the node alias to trace.');
+        ->toContain('Provide the node alias or class name to trace.');
 });
 
 test('an unknown trace direction names the three that work', function () {
