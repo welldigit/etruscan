@@ -8,10 +8,12 @@ use WellDigit\Etruscan\Enums\KnowledgeType;
 use WellDigit\Etruscan\Mcp\Tools\TruncationNotice;
 use WellDigit\Etruscan\Payloads\KnowledgeEntry;
 use WellDigit\Etruscan\Payloads\Rule;
+use WellDigit\Etruscan\Payloads\SearchQuery;
 use WellDigit\Etruscan\Services\InventoryIndex;
 use WellDigit\Etruscan\Services\ItemResolver;
 use WellDigit\Etruscan\Services\KnowledgeBase;
 use WellDigit\Etruscan\Services\KnowledgeFreshness;
+use WellDigit\Etruscan\Services\RelevanceRanker;
 use WellDigit\Etruscan\Services\RuleSelector;
 use WellDigit\Etruscan\Services\SpecTestIndex;
 use WellDigit\Etruscan\Utilities\EtruscanConfig;
@@ -45,6 +47,7 @@ final class KnowledgeLens
         private readonly KnowledgeBase $knowledgeBase,
         private readonly InventoryIndex $inventoryIndex,
         private readonly SpecTestIndex $specTestIndex,
+        private readonly RelevanceRanker $relevanceRanker,
     ) {}
 
     /**
@@ -209,38 +212,22 @@ final class KnowledgeLens
     }
 
     /**
-     * Entries whose id, title or body contains the query, case-insensitively,
-     * with title hits ranked first.
+     * Entries ranked against the query by id and title, then body.
      *
      * @return list<string>
      */
     public function search(string $query, int $limit): array
     {
-        $needle = mb_strtolower(trim($query));
+        $entries = $this->entries();
 
-        if ($needle === '') {
-            return [];
-        }
-
-        $scored = [];
-
-        foreach ($this->entries() as $entry) {
-            $score = match (true) {
-                str_contains(mb_strtolower($entry->id.' '.$entry->title), $needle) => 2,
-                str_contains(mb_strtolower($entry->body), $needle) => 1,
-                default => 0,
-            };
-
-            if ($score > 0) {
-                $scored[] = ['score' => $score, 'entry' => $entry];
-            }
-        }
-
-        usort($scored, static fn (array $a, array $b): int => [$b['score'], $a['entry']->id] <=> [$a['score'], $b['entry']->id]);
+        $documents = array_map(
+            static fn (KnowledgeEntry $entry): array => [[$entry->id.' '.$entry->title, 50], [$entry->body, 10]],
+            $entries,
+        );
 
         return array_map(
-            fn (array $match): string => $this->line($match['entry']),
-            array_slice($scored, 0, $limit),
+            fn (int|string $id): string => $this->line($entries[$id]),
+            ($this->relevanceRanker)($documents, SearchQuery::parse($query), $limit),
         );
     }
 

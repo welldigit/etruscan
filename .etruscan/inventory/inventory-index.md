@@ -12,7 +12,9 @@ generated_by: etruscan
 
 ## References
 
+- [[relevance-ranker]]
 - [[reports-directory-preparer]]
+- [[search-query]]
 - [[source-path-relativizer]]
 
 ## Referenced by
@@ -24,3 +26,4 @@ generated_by: etruscan
 - [[lookup-node]]
 - [[record-finding]]
 - [[search-map]]
+- [[trace-node]]

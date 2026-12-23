@@ -5,8 +5,10 @@ declare(strict_types=1);
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\File;
 use Laravel\Mcp\Request;
+use WellDigit\Etruscan\Enums\CheckSeverity;
 use WellDigit\Etruscan\Mcp\Tools\LookupNode;
 use WellDigit\Etruscan\Mcp\Tools\SearchMap;
+use WellDigit\Etruscan\Mcp\Tools\TraceNode;
 use WellDigit\Etruscan\Payloads\CheckFinding;
 use WellDigit\Etruscan\Payloads\ScannedClass;
 use WellDigit\Etruscan\Services\CodebaseScanner;
@@ -377,8 +379,8 @@ test('the exported index summarises the inventory and stays within the orientati
     $digest = File::get($this->vaultPath.'/map.md');
 
     expect($digest)->toContain('## Inventory')
-        ->toContain('10 items. Kinds: action 2, controller 2, class 1, exception 1, form-request 1, interface 1, job 1, model 1.')
-        ->toContain('Domains: billing 3, payments 1.')
+        ->toContain('Kinds: action, class, controller, exception, form-request, interface, job, model.')
+        ->toContain('Domains: billing, payments.')
         ->not->toContain('Shortened to fit');
 
     config()->set('etruscan.orientation_budget', 120);
@@ -387,6 +389,83 @@ test('the exported index summarises the inventory and stays within the orientati
     expect(File::get($this->vaultPath.'/map.md'))->toContain('Shortened to fit the 120-token orientation budget');
 
     $this->artisan('etruscan:check')->doesntExpectOutputToContain('differs from the notes it indexes');
+});
+
+test('adding a class that is not a landmark leaves the exported index alone', function () {
+    $this->artisan('etruscan:generate')->assertSuccessful();
+    $this->artisan('etruscan:export')->assertSuccessful();
+    $before = File::get($this->vaultPath.'/map.md');
+
+    File::put($this->fixtureDirectory.'/Domain/Billing/Actions/CloseInvoice.php', <<<'PHP'
+        <?php
+        namespace Fixture\App\Domain\Billing\Actions;
+        final class CloseInvoice
+        {
+            public function __construct(private CreateInvoice $createInvoice) {}
+        }
+        PHP);
+
+    $this->artisan('etruscan:check', ['--fresh' => true])
+        ->doesntExpectOutputToContain('differs from the notes it indexes')
+        ->doesntExpectOutputToContain('Generated structure differs');
+
+    $this->artisan('etruscan:generate')->assertSuccessful();
+
+    expect(File::get($this->vaultPath.'/map.md'))->toBe($before)
+        ->and($before)->not->toMatch('/\d+ (items|nodes|more)/');
+});
+
+test('a class marked as a landmark on the class and in the manifest fails the check, even under one alias', function () {
+    inventoryManifest($this->manifestPath);
+    File::put($this->fixtureDirectory.'/Support/Named.php', <<<'PHP'
+        <?php
+        namespace Fixture\App\Support;
+        #[\WellDigit\Etruscan\Attributes\EtruscanNode('named')]
+        final class Named {}
+        PHP);
+    inventoryManifest($this->manifestPath, "'named' => 'Fixture\\\\App\\\\Support\\\\Named',");
+
+    $scanner = app(CodebaseScanner::class);
+    $scanner([$this->fixtureDirectory]);
+    $twice = array_values(array_filter($scanner->manifestFindings, static fn (CheckFinding $finding): bool => str_contains($finding->message, 'landmark twice')));
+
+    expect($twice)->toHaveCount(1)
+        ->and($twice[0]->severity)->toBe(CheckSeverity::Error);
+
+    $this->artisan('etruscan:check')->expectsOutputToContain('marked as a landmark twice')->assertFailed();
+});
+
+test('trace-node traces a class that has no note, by short name or fqcn', function () {
+    $this->artisan('etruscan:generate')->assertSuccessful();
+
+    $trace = static fn (array $arguments): string => (string) app(TraceNode::class)->handle(new Request($arguments))->content();
+    $text = $trace(['alias' => 'Invoice']);
+
+    expect($text)->toContain('# Fixture\App\Models\Invoice')
+        ->toContain('kind: model, no note')
+        ->toContain('- Fixture\App\Domain\Billing\Actions\CreateInvoice [create-invoice]')
+        ->toContain('- Fixture\App\Http\Controllers\InvoiceController [controller, no note]')
+        ->toContain('Source evidence: showing')
+        ->and($trace(['alias' => 'Fixture\App\Models\Invoice']))->toBe($text)
+        ->and($trace(['alias' => 'Invoice', 'direction' => 'out']))->toContain("Referenced by (scanned classes):\n- (none)")
+        ->and($trace(['alias' => 'CreateInvoice']))->toContain('# create-invoice')
+        ->and($trace(['alias' => 'Nope']))->toContain('No node or class [Nope]');
+});
+
+test('trace-node lists a busy class up to a limit, and the candidates behind a shared short name', function () {
+    foreach (range(1, 55) as $index) {
+        File::ensureDirectoryExists($this->fixtureDirectory.'/Many/M'.$index);
+        File::put($this->fixtureDirectory.'/Many/M'.$index.'/Twin.php', "<?php\nnamespace Fixture\\App\\Many\\M{$index};\nfinal class Twin { public ?\\Fixture\\App\\Support\\Legacy \$legacy = null; }\n");
+    }
+
+    $this->artisan('etruscan:generate')->assertSuccessful();
+
+    expect((string) app(TraceNode::class)->handle(new Request(['alias' => 'Legacy']))->content())
+        ->toContain('50 of 55')
+        ->and((string) app(TraceNode::class)->handle(new Request(['alias' => 'Twin']))->content())
+        ->toContain('55 classes are named [Twin]')
+        ->toContain('- Fixture\App\Many\M10\Twin (')
+        ->toContain('10 of 55');
 });
 
 test('editing the manifest marks the map stale until regeneration', function () {
@@ -454,7 +533,7 @@ test('a landmark named for a class that already carries an alias keeps the attri
 
     expect($byFqcn['Fixture\App\Support\Named']->alias)->toBe('named')
         ->and(implode("\n", $messages))
-        ->toContain("Manifest landmark [other-name] names Fixture\\App\\Support\\Named, which already carries #[\\EtruscanNode('named')]; the attribute wins.")
+        ->toContain("Fixture\\App\\Support\\Named is marked as a landmark twice: #[\\EtruscanNode('named')] on the class, and [other-name] in the manifest.")
         ->toContain('Manifest names Fixture\App\Domain\Billing\Actions\CreateInvoice as two landmarks, [create-invoice] and [twice]; keep one alias.');
 });
 

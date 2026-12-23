@@ -6,6 +6,7 @@ namespace WellDigit\Etruscan\Services;
 
 use Illuminate\Support\Facades\File;
 use WellDigit\Etruscan\Payloads\ScannedClass;
+use WellDigit\Etruscan\Payloads\SearchQuery;
 use WellDigit\Etruscan\Utilities\ReportsDirectoryPreparer;
 use WellDigit\Etruscan\Utilities\SourcePathRelativizer;
 
@@ -32,6 +33,8 @@ final class InventoryIndex
 
     /** @var array{key: string, data: InventoryData|null}|null */
     private ?array $memo = null;
+
+    public function __construct(private readonly RelevanceRanker $relevanceRanker) {}
 
     /**
      * @param  list<ScannedClass>  $scannedClasses
@@ -119,59 +122,68 @@ final class InventoryIndex
      */
     public function find(string $vaultPath, string $wanted): ?array
     {
-        $data = $this->read($vaultPath);
-
-        if ($data === null) {
-            return null;
-        }
-
-        $wanted = strtolower(ltrim(trim($wanted), '\\'));
-        $byShortName = [];
-
-        foreach ($data['items'] as $item) {
-            if (strtolower($item['id']) === $wanted || strtolower($item['fqcn']) === $wanted) {
-                return $item;
-            }
-
-            $position = strrpos($item['fqcn'], '\\');
-            $byShortName[strtolower($position === false ? $item['fqcn'] : substr($item['fqcn'], $position + 1))][] = $item;
-        }
-
-        $matches = $byShortName[$wanted] ?? [];
+        $matches = $this->named($vaultPath, $wanted);
 
         return count($matches) === 1 ? $matches[0] : null;
     }
 
     /**
-     * Items without a note whose FQCN or kind contains every word of the
-     * query — the classes search would otherwise report as a miss.
+     * Every item a name can mean: one for an ID or FQCN, all the classes that
+     * share it for a short class name.
+     *
+     * @return list<InventoryItem>
+     */
+    public function named(string $vaultPath, string $wanted): array
+    {
+        $data = $this->read($vaultPath);
+
+        if ($data === null) {
+            return [];
+        }
+
+        $wanted = strtolower(ltrim(trim($wanted), '\\'));
+        $matches = [];
+
+        foreach ($data['items'] as $item) {
+            if (strtolower($item['id']) === $wanted || strtolower($item['fqcn']) === $wanted) {
+                return [$item];
+            }
+
+            if (str_ends_with('\\'.strtolower($item['fqcn']), '\\'.$wanted) && ! str_contains($wanted, '\\')) {
+                $matches[] = $item;
+            }
+        }
+
+        return $matches;
+    }
+
+    /**
+     * Items without a note, ranked against the query by class name, then
+     * namespace and axes, then kind — the classes search would otherwise
+     * report as a miss.
      *
      * @return list<InventoryItem>
      */
     public function search(string $vaultPath, string $query, int $limit): array
     {
-        $data = $this->read($vaultPath);
-        $tokens = preg_split('/[\s\\\\_-]+/', strtolower($query), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $items = array_filter($this->read($vaultPath)['items'] ?? [], static fn (array $item): bool => $item['alias'] === null);
+        $documents = [];
 
-        if ($data === null || $tokens === [] || $limit <= 0) {
-            return [];
+        foreach ($items as $key => $item) {
+            $position = (int) strrpos('\\'.$item['fqcn'], '\\');
+
+            $documents[$key] = [
+                [substr($item['fqcn'], $position), 50],
+                [substr($item['fqcn'], 0, $position), 20],
+                [implode(' ', array_merge(...array_values($item['axes']))), 20],
+                [$item['kind'], 10],
+            ];
         }
 
-        $matches = [];
-
-        foreach ($data['items'] as $item) {
-            $haystack = strtolower($item['fqcn'].' '.$item['kind']);
-
-            if ($item['alias'] === null && array_all($tokens, static fn (string $token): bool => str_contains($haystack, $token))) {
-                $matches[] = $item;
-
-                if (count($matches) === $limit) {
-                    break;
-                }
-            }
-        }
-
-        return $matches;
+        return array_map(
+            static fn (int $key): array => $items[$key],
+            ($this->relevanceRanker)($documents, SearchQuery::parse($query), $limit),
+        );
     }
 
     /**

@@ -41,9 +41,9 @@ team can improve the map:
 | Tool | Use it for |
 |---|---|
 | `map-overview` | orient: every node grouped by a taxonomy axis, in one call |
-| `search-map` | find nodes by name or concept (aliases, classes, descriptions) |
+| `search-map` | find classes and knowledge by name, keywords or a whole sentence, such as a task title |
 | `lookup-node` | read one node in full, then open its `source` path |
-| `trace-node` | annotated references plus paginated source evidence, including unannotated callers |
+| `trace-node` | references of any class, landmark or not, plus paginated source evidence |
 
 No MCP connection? Read the `.etruscan/` files directly — everything below
 works either way.
@@ -169,9 +169,9 @@ axis (`config('etruscan.group_by')`); wikilinks resolve identically either way.
   `unknown` on a fresh checkout just means the local index was never built:
   `php artisan etruscan:generate` rebuilds it and leaves current notes unchanged.
 - Without MCP, run `etruscan:check --fresh --strict` before using note links.
-- A miss can mean different terminology or a search limitation. Every word of a
-  query must match somewhere on a note, so drop words before concluding a miss;
-  try another term and inspect source before deciding a class needs an annotation.
+- A miss can mean different terminology or a search limitation. A query
+  needs only one of its words to match, so a miss means none did: try another
+  term and inspect source before deciding a class needs an annotation.
 
 **A meaningful class has no note**
 

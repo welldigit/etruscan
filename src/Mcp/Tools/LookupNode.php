@@ -119,7 +119,7 @@ final class LookupNode extends Tool
                 ? ''
                 : ' Closest aliases: '.implode(', ', $lookup['suggestions']).'.';
 
-            $text = 'No node ['.$alias.'] on the map.'.$suggestions.' If this class should be on the map, name it a landmark in etruscan.php (or annotate it with #[\\EtruscanNode(\'alias\')]) and regenerate.';
+            $text = 'No node ['.$alias.'] on the map.'.$suggestions.' If this class should be on the map, mark it #[\\EtruscanNode(\'alias\')] and regenerate.';
 
             $text .= "\n\n".$this->mapReader->freshnessNotice();
 
@@ -194,7 +194,7 @@ final class LookupNode extends Tool
         $lines = [...$lines, ...$this->contextSection([$item['id']])];
 
         $lines[] = '';
-        $lines[] = 'Inventory item with no note: no human has described this class. Read the source for what it does; name it a landmark in etruscan.php if it deserves a note.';
+        $lines[] = 'Inventory item with no note: no human has described this class. Read the source for what it does; mark it #[\\EtruscanNode(\'alias\')] if it deserves a note.';
         $lines[] = '';
         $lines[] = 'Open the implementation at: '.$item['source'];
 

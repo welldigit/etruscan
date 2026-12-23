@@ -11,14 +11,15 @@ generated_by: etruscan
 
 ## Description
 
-MCP tool: one dependency hop from a node — what it references, what references it, or both —
-each neighbour with its one-line description, so the agent decides the next hop without opening
-files.
+MCP tool: one dependency hop from any class, landmark or not — what it references, what references
+it, or both — each neighbour with its one-line description, so the agent decides the next hop
+without opening files.
 
 ## References
 
 - [[consultation-recorder]]
 - [[etruscan-config]]
+- [[inventory-index]]
 - [[map-reader]]
 - [[node-trace]]
 - [[note-trust-reminder]]

@@ -25,18 +25,18 @@ Every named class, interface, trait and enum in the scanned folders becomes an *
 - two **hashes**: one of its public surface (class header and public method signatures) and one of its whole body;
 - the **spec ids** it declares with `#[\EtruscanSpec]`.
 
-Nothing is executed and nothing is written by hand. Classification comes from two places, and you can use either or both:
+Nothing is executed and nothing is written by hand. Classification comes from two places, each with its own job:
 
-- **Attributes** in the code: `#[\EtruscanNode('alias')]`, `#[\EtruscanDomain('billing')]` and so on. Code that speaks about itself has the last word.
-- **The manifest**, `etruscan.php` at the app root: `rules` give axes by class-name pattern (`App\Domain\Billing\**`), `items` override one class, `landmarks` name the classes that deserve a note, and `kinds` teach the resolver your own base classes. It classifies a whole codebase without touching a single class, much like an IDE helper file.
+- **Attributes** in the code: `#[\EtruscanNode('alias')]`, `#[\EtruscanDomain('billing')]` and so on. They hold anything about one class, landmarks first of all, so it moves with a rename and goes with a delete. Code that speaks about itself has the last word.
+- **The manifest**, `etruscan.php` at the app root: the general rules. `rules` give axes by class-name pattern (`App\Domain\Billing\**`) and `kinds` teach the resolver your own base classes. `items` and `landmarks` do the attributes' job for scanned classes you cannot edit. A class marked as a landmark in both places fails `etruscan:check`.
 
 The inventory is written to `{vault}/.reports/inventory.json`. It is machine-local and rebuilt on every generation, and its schema has no PHP-specific shapes, so other language adapters can produce the same file later.
 
 ### 2. Landmarks and the map: where to look (derived, plus one human sentence)
 
-Most classes need no prose. The ones that do are **landmarks**: a class with `#[\EtruscanNode]`, or one listed under `landmarks` in the manifest. Each landmark gets a markdown **note** in `.etruscan/`: identity, axes, references in both directions, and a `## Description` that only a person (or an agent writing as one) fills in. Regeneration rewrites the derived sections and never touches the human words.
+Most classes need no prose. The ones that do are **landmarks**: a class with `#[\EtruscanNode]` (or, when you cannot edit it, one listed under `landmarks` in the manifest). Each landmark gets a markdown **note** in `.etruscan/`: identity, axes, references in both directions, and a `## Description` that only a person (or an agent writing as one) fills in. Regeneration rewrites the derived sections and never touches the human words.
 
-`etruscan:export` writes `.etruscan/map.md`, the **orientation index**: an inventory summary (item count, kinds, domains) and one line per landmark, capped at 1,500 tokens by default. A project imports it into `CLAUDE.md` with `@.etruscan/map.md`, so every session starts knowing the shape of the codebase. When the index would exceed the budget it shortens itself in steps and says what it cut. On a large map it keeps the most important landmarks of each group (referenced by many, using many, described, or the subject of knowledge), taking turns between kinds so that a domain shows its models, services and actions rather than only the enums and exceptions everything points at.
+`etruscan:export` writes `.etruscan/map.md`, the **orientation index**: an inventory summary (kinds and domains, no counts, so an ordinary new class leaves the file alone) and one line per landmark, capped at 1,500 tokens by default. A project imports it into `CLAUDE.md` with `@.etruscan/map.md`, so every session starts knowing the shape of the codebase. When the index would exceed the budget it shortens itself in steps and says what it cut. On a large map it keeps the most important landmarks of each group (referenced by many, using many, described, or the subject of knowledge), taking turns between kinds so that a domain shows its models, services and actions rather than only the enums and exceptions everything points at.
 
 ### 3. Knowledge as Code: what must be true and why (human-owned)
 
@@ -55,7 +55,7 @@ Three mechanisms make this knowledge trustworthy instead of just present.
 
 **Witnesses and freshness.** When `etruscan:generate` first sees an entry, it records a **witness** for each item in `about`: the item's surface hash (or its body hash, for an entry marked `strict: true`, taken from the parsed code so formatting, comments and local renames do not count). An entry can also be about a config key, `config:billing.refunds.window`, whose witness is the expression the config file declares for it. From then on, every check compares the witness with the current hash:
 
-- `current`: the code is as it was when a person last checked the words;
+- `current`: the code is as it was when a person last checked the words (without `strict: true`, its signatures and constants are; new specs start strict);
 - `drifted`: the code changed since; a person re-reads the entry and runs `etruscan:verify <id>` to re-stamp it;
 - `broken`: the entry names a class that no longer exists (usually a rename);
 - `unstamped`: a witness is still missing; the next generation adds it;
@@ -126,9 +126,9 @@ One command audits everything against a fresh scan, without writing anything (ex
 | Tool | Use it for |
 | ---- | ---------- |
 | `map-overview` | The whole map grouped by an axis |
-| `search-map` | Turning a word into aliases, unannotated classes and knowledge entries |
+| `search-map` | Turning a word, or a whole task title, into aliases, unannotated classes and knowledge entries |
 | `lookup-node` | One class (note or inventory card) with its knowledge, rules and evidence; or one knowledge entry by id |
-| `trace-node` | One hop of references plus paginated source evidence, including unannotated callers |
+| `trace-node` | One hop of references from any class plus paginated source evidence, including unannotated callers |
 | `record-finding` | Saving what an agent learned, as agent-proposed |
 
 The tools run inside the Laravel Boost MCP server when Boost is installed, or through `php artisan etruscan:mcp` otherwise. Three skills, shipped for Boost and the Claude Code plugin, teach agents the habits: `etruscan-navigate` (read the map first), `etruscan-annotate` (grow the map), `etruscan-knowledge` (read the trust line, record findings, tag specs and tests).
@@ -177,7 +177,7 @@ The package maps itself: every class in `src/` is a landmark, and `.etruscan/` i
 
 1. **Install and point it at your code.** `composer require welldigit/etruscan`, then set `scanned_folders` if your classes are not in `app/` or `src/`.
 2. **Generate.** `php artisan etruscan:generate`. The inventory and evidence work immediately, with no annotations at all.
-3. **Classify without touching code.** Add an `etruscan.php` with a few `rules` for your domains and layers, and list your most important classes under `landmarks`. Regenerate.
+3. **Classify.** Add an `etruscan.php` with a few `rules` for your domains and layers, and put `#[\EtruscanNode('alias')]` on your most important classes. Regenerate.
 4. **Orient agents.** `php artisan etruscan:export` and add `@.etruscan/map.md` to `CLAUDE.md`. With Laravel Boost the tools are already connected; otherwise add `php artisan etruscan:mcp` to your MCP config.
 5. **Write the first knowledge where it pays.** Run `php artisan etruscan:hotspots`, pick the classes that change most and have the least behind them, and write one spec or decision for each with `etruscan:new`. Tag the tests that prove each spec with `->group('<id>')`.
 6. **Gate it in CI.** Add `php artisan etruscan:check --fresh --strict`. When you add your first rule, run `--baseline` once and commit the file.

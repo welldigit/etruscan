@@ -112,6 +112,7 @@ test('etruscan:new scaffolds an entry bound to items, and refuses a duplicate id
         ->and($entry->title)->toBe('Refunds are capped')
         ->and($entry->about)->toBe(['refunds', 'Ledger'])
         ->and($entry->provenance)->toBe(Provenance::Human)
+        ->and($entry->strict)->toBeTrue()
         ->and($entry->body)->toContain('## Acceptance');
 
     $this->artisan('etruscan:new', ['type' => 'spec', 'title' => 'Refunds are capped'])
@@ -283,7 +284,7 @@ test('lookup-node serves a knowledge entry with its freshness and trust line', f
     expect($text)->toContain('# Refunds are capped')
         ->toContain('freshness: current')
         ->toContain('Refunds never exceed the charge.')
-        ->toContain('Trust: cap · human · current — human knowledge about intent');
+        ->toContain('Trust: cap · human · current — human knowledge about intent; current covers signatures and constants, not method bodies');
 
     $finding = (string) app(LookupNode::class)->handle(new Request(['alias' => 'TWICE']))->content();
 

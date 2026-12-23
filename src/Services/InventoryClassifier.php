@@ -71,12 +71,12 @@ final class InventoryClassifier
 
             if ($alias === null) {
                 $alias = $landmarkAlias;
-            } elseif ($landmarkAlias !== null && $landmarkAlias !== $alias) {
-                $this->warn(sprintf(
-                    'Manifest landmark [%s] names %s, which already carries #[\EtruscanNode(\'%s\')]; the attribute wins.',
-                    $landmarkAlias,
+            } elseif ($landmarkAlias !== null) {
+                $this->findings[] = new CheckFinding(CheckCategory::Manifest, CheckSeverity::Error, sprintf(
+                    '%s is marked as a landmark twice: #[\EtruscanNode(\'%s\')] on the class, and [%s] in the manifest. The attribute wins; remove the manifest landmark.',
                     $scannedClass->fqcn,
                     $alias,
+                    $landmarkAlias,
                 ));
             }
 
