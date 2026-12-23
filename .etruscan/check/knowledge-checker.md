@@ -18,9 +18,11 @@ generated_by: etruscan
 - [[check-finding]]
 - [[check-severity]]
 - [[config-item-reader]]
+- [[etruscan-config]]
 - [[item-resolver]]
 - [[knowledge-base]]
 - [[knowledge-freshness]]
+- [[knowledge-location]]
 - [[knowledge-type]]
 - [[spec-test-index]]
 

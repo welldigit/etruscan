@@ -40,3 +40,11 @@ test('the boost guideline imports the map index once it has been exported', func
 
     expect(renderEtruscanGuideline())->toContain("\n@.etruscan/map.md\n");
 });
+
+test('the boost guideline names the knowledge folder in use', function () {
+    expect(renderEtruscanGuideline())->toContain('markdown under `.etruscan/knowledge/`');
+
+    config()->set('etruscan.knowledge_path', 'docs/knowledge');
+
+    expect(renderEtruscanGuideline())->toContain('markdown under `docs/knowledge/`');
+});

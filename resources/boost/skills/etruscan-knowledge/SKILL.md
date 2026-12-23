@@ -2,8 +2,8 @@
 name: etruscan-knowledge
 description: >
   How to read and write this project's Knowledge as Code: the specs, decisions,
-  findings, notes, rules and terms kept as markdown under `knowledge/` and
-  bound to the classes they are about. Use it when a task touches intent
+  findings, notes, rules and terms kept as markdown under
+  `.etruscan/knowledge/` and bound to the classes they are about. Use it when a task touches intent
   rather than mechanics: what a feature must do, why code is shaped the way it
   is, what a business term means, or when you learn something the next session
   should know. Also use it when the map tools return a knowledge entry or a
@@ -12,8 +12,9 @@ description: >
 
 # Etruscan knowledge — intent, kept next to the code
 
-The code says what the system does. `knowledge/` says what it must do and
-why. Each entry is a markdown file with frontmatter: `id`, `type` (spec,
+The code says what the system does. The knowledge folder says what it must
+do and why: `.etruscan/knowledge/` by default, `knowledge/` at the app root
+in a project that has not moved it, or wherever `knowledge_path` points. Each entry is a markdown file with frontmatter: `id`, `type` (spec,
 decision, finding, note, rule, term), `title`, `status`, `provenance` and
 `about`, the classes it describes (or config keys, as
 `config:billing.refunds.window`). A value that lives in `config/` is

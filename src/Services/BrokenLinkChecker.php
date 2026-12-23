@@ -9,16 +9,21 @@ use WellDigit\Etruscan\Enums\CheckCategory;
 use WellDigit\Etruscan\Enums\CheckSeverity;
 use WellDigit\Etruscan\Payloads\CheckFinding;
 use WellDigit\Etruscan\Payloads\NoteContent;
+use WellDigit\Etruscan\Utilities\EtruscanConfig;
 
 #[\EtruscanNode('broken-link-checker')]
 #[\EtruscanLayer('service')]
 #[\EtruscanContext('check')]
 final readonly class BrokenLinkChecker
 {
+    public function __construct(private FrontmatterParser $frontmatterParser) {}
+
     /**
      * Scans every vault note for [[wikilinks]] whose target is not a known
      * node alias — these live in manual notes (generated links always resolve)
      * and typically break when an alias is renamed or a node is removed.
+     * Knowledge kept inside the vault is not a note: its links are the
+     * author's own and may name other entries.
      *
      * @param  list<NoteContent>  $notes
      * @return list<CheckFinding>
@@ -37,6 +42,7 @@ final readonly class BrokenLinkChecker
 
         $findings = [];
         $reported = [];
+        $knowledgePrefix = $this->realPath(EtruscanConfig::knowledgePath()).DIRECTORY_SEPARATOR;
 
         foreach (File::allFiles($vaultPath) as $file) {
             if ($file->getExtension() !== 'md') {
@@ -45,7 +51,13 @@ final readonly class BrokenLinkChecker
 
             $relativePath = str_replace(DIRECTORY_SEPARATOR, '/', $file->getRelativePathname());
 
-            if (preg_match_all('/\[\[([^\]]+)\]\]/', File::get($file->getPathname()), $matches) === false) {
+            $content = File::get($file->getPathname());
+
+            if (str_starts_with($this->realPath($file->getPathname()), $knowledgePrefix) && ! $this->isGenerated($content)) {
+                continue;
+            }
+
+            if (preg_match_all('/\[\[([^\]]+)\]\]/', $content, $matches) === false) {
                 continue;
             }
 
@@ -74,5 +86,15 @@ final readonly class BrokenLinkChecker
         }
 
         return $findings;
+    }
+
+    private function realPath(string $path): string
+    {
+        return realpath($path) ?: $path;
+    }
+
+    private function isGenerated(string $content): bool
+    {
+        return array_key_exists(EtruscanConfig::markerKey(), ($this->frontmatterParser)($content)['frontmatter'] ?? []);
     }
 }

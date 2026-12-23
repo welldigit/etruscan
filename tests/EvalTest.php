@@ -240,3 +240,23 @@ test('the default arms compare the project with the same checkout stripped of th
 
     expect((array) config('boost.mcp.tools.include'))->toContain(LookupNode::class);
 });
+
+test('the bare arm keeps the knowledge inside the vault, but none of the notes beside it', function () {
+    File::ensureDirectoryExists($this->root.'/.etruscan/knowledge/specs');
+    File::put($this->root.'/.etruscan/knowledge/specs/cap.md', "---\nid: cap\ntype: spec\n---\n\nWords.\n");
+    File::put($this->root.'/.etruscan/knowledge/ledger.md', "---\nalias: ledger\ngenerated_by: etruscan\n---\n");
+    evalGit($this->root, 'add', '.');
+    evalGit($this->root, 'commit', '-q', '-m', 'knowledge');
+
+    expect(Artisan::call('etruscan:eval', ['plan' => $this->plan, '--runs' => 1, '--arm' => ['bare'], '--keep' => true]))->toBe(0);
+
+    $files = File::glob($this->outside.'/vault/.reports/eval/*.jsonl');
+    $row = json_decode(trim(File::get($files[0])), true);
+    $worktree = is_array($row) && is_string($row['worktree'] ?? null) ? $row['worktree'] : '';
+
+    expect(array_map(static fn (SplFileInfo $file): string => $file->getFilename(), File::allFiles($worktree.'/.etruscan', true)))->toBe(['cap.md'])
+        ->and(File::get($worktree.'/.etruscan/knowledge/specs/cap.md'))->toContain('Words.');
+
+    Git::run($this->root, ['worktree', 'remove', '--force', $worktree]);
+    File::deleteDirectory(dirname($worktree));
+});

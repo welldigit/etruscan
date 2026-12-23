@@ -78,6 +78,12 @@ final class KnowledgeBase
             return null;
         }
 
+        // A generated note: a map grouped by an axis with a value `knowledge`
+        // writes its notes to the same folder, and a custom axis may be `type`.
+        if (array_key_exists(EtruscanConfig::markerKey(), $frontmatter)) {
+            return null;
+        }
+
         if (! is_string($id) || $id === '') {
             $this->problems[] = sprintf('Knowledge file %s has a type but no id.', $path);
 

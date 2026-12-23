@@ -17,7 +17,7 @@ Made by [Well Digit](https://welldigit.com) — [etruscan.dev](https://etruscan.
                        axes, references                  a human sentence       human Description kept
         ▲                     │
         │                     ├── etruscan.php manifest: general rules and kinds (attributes speak for one class)
-        │                     ├── knowledge/: specs, decisions, findings, notes, rules, terms (bound by `about`)
+        │                     ├── .etruscan/knowledge/: specs, decisions, findings, notes, rules, terms (bound by `about`)
         │                     └── evidence: tests that name the class, coverage, git history
         │
    etruscan:check ── fails CI on drift: stale map, broken knowledge, broken rules
@@ -28,7 +28,7 @@ Made by [Well Digit](https://welldigit.com) — [etruscan.dev](https://etruscan.
 | Inventory | derived from code | `{vault}/.reports/inventory.json` | no, rebuilt by `etruscan:generate` |
 | Classification | you, in code or manifest | `#[\Etruscan…]` attributes, `etruscan.php` | yes |
 | Notes | derived sections + your `## Description` | `.etruscan/*.md` | yes |
-| Knowledge | people (agents may propose) | `knowledge/**/*.md` | yes |
+| Knowledge | people (agents may propose) | `.etruscan/knowledge/**/*.md` | yes |
 | Evidence | derived from tests and git | `{vault}/.reports/traces.json`, `history.json` | no |
 | Orientation index | derived, token-budgeted | `.etruscan/map.md` | yes |
 
@@ -186,7 +186,9 @@ final readonly class EtruscanCriticality extends \WellDigit\Etruscan\Attributes\
 
 ## Knowledge as Code
 
-Notes say what a class is. Everything else a team knows — what the system must do, why it was built this way, what bit someone last month, what a word means in this business — lives in **knowledge entries**: markdown files under `knowledge/` at the app root (`knowledge_path`, `ETRUSCAN_KNOWLEDGE`), committed and reviewed like code, and bound to the inventory items they are about.
+Notes say what a class is. Everything else a team knows — what the system must do, why it was built this way, what bit someone last month, what a word means in this business — lives in **knowledge entries**: markdown files under `.etruscan/knowledge/` (`knowledge_path`, `ETRUSCAN_KNOWLEDGE`), committed and reviewed like code, and bound to the inventory items they are about. They sit beside the generated notes but are yours: generation never rewrites or removes them.
+
+Through 1.7 the folder was `knowledge/` at the app root. A project that has entries there and sets no `knowledge_path` goes on using it, and `etruscan:check` prints the command that moves them (`mkdir -p .etruscan/knowledge && git mv knowledge/* .etruscan/knowledge/`). To keep knowledge in plain sight at the root for good, set `ETRUSCAN_KNOWLEDGE=knowledge`.
 
 ```markdown
 ---
@@ -216,7 +218,7 @@ Refunds are capped at the captured amount, never the authorised one.
 
 **Provenance.** An agent may draft knowledge, but only a person makes it trusted: an `agent-proposed` entry is served with a warning until `php artisan etruscan:approve <id>` promotes it to `human-approved`.
 
-**Reviewing.** Knowledge is only as good as the people who read it, so the review is one command. `php artisan etruscan:review` lists every entry that waits for a person, broken first, then drifted, then unapproved, each with what to run next. For a drifted entry it asks git what changed: the commit that wrote the witness is when a person last checked the words, so the review shows the commits and line counts of the class since then (`--diff` prints the diff). `--walk` steps through the queue and acts on each answer (approve, approve and verify, verify, reject, show the diff, skip). The bulk commands take several ids or a flag: `etruscan:approve --all` (with `--verify` to re-stamp the witnesses too), `etruscan:verify --drifted`, and `etruscan:reject <id>…`, which deletes agent drafts (a person's entry only with `--force`). Every one of these lands in `knowledge/` as a diff you commit.
+**Reviewing.** Knowledge is only as good as the people who read it, so the review is one command. `php artisan etruscan:review` lists every entry that waits for a person, broken first, then drifted, then unapproved, each with what to run next. For a drifted entry it asks git what changed: the commit that wrote the witness is when a person last checked the words, so the review shows the commits and line counts of the class since then (`--diff` prints the diff). `--walk` steps through the queue and acts on each answer (approve, approve and verify, verify, reject, show the diff, skip). The bulk commands take several ids or a flag: `etruscan:approve --all` (with `--verify` to re-stamp the witnesses too), `etruscan:verify --drifted`, and `etruscan:reject <id>…`, which deletes agent drafts (a person's entry only with `--force`). Every one of these lands in `.etruscan/knowledge/` as a diff you commit.
 
 In CI, `--changed=<ref>` narrows the queue to entries whose file or code a pull request touched, `--format=github` turns it into annotations on the pull request, `--format=markdown` into a job summary, `--format=json` into data, and `--fail-on=drifted,broken` (or `unapproved`, or `any`) into a gate. `etruscan:check` prints how many entries wait and points at the review.
 
@@ -230,7 +232,7 @@ In CI, `--changed=<ref>` narrows the queue to entries whose file or code a pull 
 
 **Specs, code and tests.** A spec is bound to code through its `about` list or a `#[\EtruscanSpec('refund-cap')]` on the class or method that implements it (repeatable, several ids allowed). Its tests are the ones already tagged with its id: Pest `->group('refund-cap')`, PHPUnit `#[Group('refund-cap')]` or `@group refund-cap`, found in `tests_path`. `lookup-node` on a spec lists what implements it and where it is tested, and `etruscan:check` warns about an active spec with no bound code or no tagged test, and about a `#[\EtruscanSpec]` id that names no spec. The tag says a test exists, not that it passes; your test run says that.
 
-**Findings from agents.** The `record-finding` tool lets an agent save what it learned the hard way (a trap, a constraint the code does not explain) as `knowledge/findings/<id>.md`, bound to the classes it is about and marked `agent-proposed`. It arrives in your diff like any other file; `etruscan:approve` accepts it. The `etruscan-knowledge` skill tells agents when to read knowledge, how far to trust it and when to record a finding. `etruscan:usage` lists knowledge no agent looked up in the window, as candidates to prune, merge or retitle.
+**Findings from agents.** The `record-finding` tool lets an agent save what it learned the hard way (a trap, a constraint the code does not explain) as `.etruscan/knowledge/findings/<id>.md`, bound to the classes it is about and marked `agent-proposed`. It arrives in your diff like any other file; `etruscan:approve` accepts it. The `etruscan-knowledge` skill tells agents when to read knowledge, how far to trust it and when to record a finding. `etruscan:usage` lists knowledge no agent looked up in the window, as candidates to prune, merge or retitle.
 
 **Rules.** A `type: rule` entry is an architecture constraint `etruscan:check` enforces against the references the scan found:
 
@@ -427,7 +429,7 @@ php artisan etruscan:mcp                          # the MCP server (stdio)
 | `scanned_folders`  | `ETRUSCAN_SCANNED_FOLDERS` (comma-separated) | `null` (whichever of `app`, `src` exist) | Folders scanned, resolved against the app root unless already absolute; an explicit list is strict — a missing entry is reported and marks the scan incomplete |
 | `vault_path`       | `ETRUSCAN_VAULT`                             | `'.etruscan'`    | Output vault directory (hidden by default), resolved against the app root unless already absolute           |
 | `manifest_path`    | `ETRUSCAN_MANIFEST`                          | `'etruscan.php'` | The optional inventory manifest (rules, items, landmarks, kinds), resolved against the app root             |
-| `knowledge_path`   | `ETRUSCAN_KNOWLEDGE`                         | `'knowledge'`    | Folder of knowledge entries (specs, decisions, findings, notes, rules, terms), resolved against the app root |
+| `knowledge_path`   | `ETRUSCAN_KNOWLEDGE`                         | `null` (`.etruscan/knowledge`) | Folder of knowledge entries (specs, decisions, findings, notes, rules, terms), resolved against the app root; unset, a `knowledge` folder at the root that already holds entries stays in use |
 | `tests_path`       | `ETRUSCAN_TESTS`                             | `'tests'`        | Where tests tagged with a spec id (`->group('id')`, `#[Group('id')]`, `@group id`) are looked up |
 | `coverage_report`  | `ETRUSCAN_COVERAGE`                          | `null`           | A Clover coverage report; when set, test traces carry line coverage per class |
 | `test_coverage_report` | `ETRUSCAN_TEST_COVERAGE`                 | `null`           | A PHP coverage report (`--coverage-php`); when set, each class is tied to the test files that executed it |
@@ -549,7 +551,7 @@ Etruscan ships its own MCP server, so agents query the map through structured to
 | `search-map`   | "Where is X handled?" — takes a name, keywords or a whole sentence such as a task title, and ranks landmarks, unannotated classes and knowledge entries by how many of its words, and how rare ones, they match |
 | `lookup-node`  | "Tell me about this class" — the full note (or the inventory card of a class with no note), the knowledge about it, the rules it must follow and its evidence; or one knowledge entry by id with its trust line |
 | `trace-node`   | One reference hop from any class, landmark or not, plus paginated source evidence, including unannotated callers |
-| `record-finding` | The one write: save what an agent learned as an agent-proposed finding in `knowledge/findings/` |
+| `record-finding` | The one write: save what an agent learned as an agent-proposed finding in `.etruscan/knowledge/findings/` |
 
 **With Laravel Boost, connection is automatic**: Etruscan registers its tools in Boost's `boost.mcp.tools.include`, so they are served by the `laravel-boost` MCP server your agent already connects to — no `.mcp.json` change. Without Boost, add Etruscan's own server to your agent's MCP config (for Claude Code, `.mcp.json` in the project root):
 
@@ -563,7 +565,7 @@ Etruscan ships its own MCP server, so agents query the map through structured to
 
 or `claude mcp add etruscan -- php artisan etruscan:mcp`. Either way the tools read the vault on disk, so regenerate after changing annotated classes and they answer from the fresh map.
 
-**Security posture:** the server speaks stdio only — it is not an HTTP route, opens no port, and runs solely when someone with shell access starts it. The four read tools read the vault, the knowledge folder and the local reports, and hash PHP in configured roots to check freshness (aliases are looked up, never used as file paths). The only writes are the local usage log and `record-finding`, which creates one new markdown file under `knowledge/findings/` and never overwrites one; and the server is not registered at all when `APP_ENV=production`.
+**Security posture:** the server speaks stdio only — it is not an HTTP route, opens no port, and runs solely when someone with shell access starts it. The four read tools read the vault, the knowledge folder and the local reports, and hash PHP in configured roots to check freshness (aliases are looked up, never used as file paths). The only writes are the local usage log and `record-finding`, which creates one new markdown file under `.etruscan/knowledge/findings/` and never overwrites one; and the server is not registered at all when `APP_ENV=production`.
 
 ## Source evidence and freshness
 
@@ -692,11 +694,11 @@ php artisan etruscan:eval --task=retry-delay --runs=1 --keep   # one run, keep t
 php artisan etruscan:eval --report=.etruscan/.reports/eval/a.jsonl --report=.etruscan/.reports/eval/b.jsonl
 ```
 
-Each run starts from a fresh git worktree at the task's ref, so your checkout is never touched. There are two arms by default. **map** is the project as an agent meets it every day. **bare** is the same checkout without the vault, the `@.etruscan/map.md` import, the Etruscan section of `CLAUDE.md` and `AGENTS.md`, and the Etruscan skills, with the map tools switched off (`ETRUSCAN_TOOLS=false`). Knowledge stays in both, so the difference is the map alone. Arms take turns in a rotating order, and each arm's changes are committed in the worktree before the agent starts, so the diff measured is the agent's own.
+Each run starts from a fresh git worktree at the task's ref, so your checkout is never touched. There are two arms by default. **map** is the project as an agent meets it every day. **bare** is the same checkout without the vault, the `@.etruscan/map.md` import, the Etruscan section of `CLAUDE.md` and `AGENTS.md`, and the Etruscan skills, with the map tools switched off (`ETRUSCAN_TOOLS=false`). Knowledge stays in both, also when it sits inside the vault, so the difference is the map alone. Arms take turns in a rotating order, and each arm's changes are committed in the worktree before the agent starts, so the diff measured is the agent's own.
 
 The task's `check` decides success. Claude Code's JSON result gives turns, tokens (input, cache and output) and cost; any agent that prints the same keys is measured the same way, and one that prints none still gets time, success and diff size. Each run is one line in `{vault}/.reports/eval/<plan>-<time>.jsonl`, and the summary gives, per arm and per task, the pass rate and the median time, turns, tokens, cost and map tool calls, with the map arm's difference from the bare one. Medians, because one runaway session should not decide the answer; and the summary warns while a cell rests on fewer than five runs, because then a difference shows a direction, not a size.
 
-Define your own arms under `'arms'`: each may `remove` paths, `strip` regex patterns from files, set `env` and add agent `args`. A third arm without `knowledge/`, for example, measures what the knowledge adds on top of the map.
+Define your own arms under `'arms'`: each may `remove` paths, `keep` folders inside a removed one (generated notes in them still go), `strip` regex patterns from files, set `env` and add agent `args`. A third arm that removes `.etruscan/knowledge`, for example, measures what the knowledge adds on top of the map.
 
 ## Development
 

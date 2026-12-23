@@ -2,10 +2,11 @@
     $etruscanVault = \WellDigit\Etruscan\Utilities\EtruscanConfig::vaultPath();
     $etruscanVaultRelative = \WellDigit\Etruscan\Utilities\SourcePathRelativizer::relativize($etruscanVault);
     $etruscanMapExists = is_file($etruscanVault.'/map.md');
+    $etruscanKnowledge = \WellDigit\Etruscan\Utilities\SourcePathRelativizer::relativize(\WellDigit\Etruscan\Utilities\EtruscanConfig::knowledgePath());
 @endphp
 ## Etruscan (welldigit/etruscan)
 
-This project keeps a map of its codebase. Every class in the scanned roots is an inventory item with a kind (model, controller, job…) and axes such as domain or layer, classified by `#[\Etruscan*]` attributes on the class and by general rules in the `etruscan.php` manifest at the app root. Landmarks, the classes worth a human sentence, get a note in `{{ $etruscanVaultRelative }}/`. Knowledge (specs, decisions, findings, notes, rules and terms) lives as markdown under `knowledge/`, bound to the classes it is about.
+This project keeps a map of its codebase. Every class in the scanned roots is an inventory item with a kind (model, controller, job…) and axes such as domain or layer, classified by `#[\Etruscan*]` attributes on the class and by general rules in the `etruscan.php` manifest at the app root. Landmarks, the classes worth a human sentence, get a note in `{{ $etruscanVaultRelative }}/`. Knowledge (specs, decisions, findings, notes, rules and terms) lives as markdown under `{{ $etruscanKnowledge }}/`, bound to the classes it is about.
 @if ($etruscanMapExists)
 
 The index of the map, loaded at session start:

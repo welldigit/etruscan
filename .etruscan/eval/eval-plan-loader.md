@@ -10,6 +10,12 @@ generated_by: etruscan
 
 ## Description
 
+## References
+
+- [[etruscan-config]]
+- [[knowledge-location]]
+- [[source-path-relativizer]]
+
 ## Referenced by
 
 - [[etruscan-eval]]

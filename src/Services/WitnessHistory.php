@@ -33,7 +33,8 @@ final readonly class WitnessHistory
     public function since(string $entryPath, string $witness, string $sourcePath): ?array
     {
         $directory = dirname($sourcePath);
-        $stamp = Git::run(dirname($entryPath), ['log', '-n', '1', '--format=%H%x1f%as', '-S'.$witness, '--', $entryPath]);
+        // --follow, so moving the entry to another folder is not mistaken for a check.
+        $stamp = Git::run(dirname($entryPath), ['log', '--follow', '-n', '1', '--format=%H%x1f%as', '-S'.$witness, '--', $entryPath]);
 
         if ($stamp === null) {
             return null;

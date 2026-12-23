@@ -7,6 +7,7 @@ namespace WellDigit\Etruscan\Services;
 use Illuminate\Support\Facades\File;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
+use WellDigit\Etruscan\Utilities\EtruscanConfig;
 use WellDigit\Etruscan\Utilities\Git;
 
 /**
@@ -27,6 +28,8 @@ use WellDigit\Etruscan\Utilities\Git;
 final readonly class EvalRunner
 {
     private const array GIT_IDENTITY = ['-c', 'user.name=Etruscan eval', '-c', 'user.email=eval@etruscan.invalid', '-c', 'commit.gpgsign=false'];
+
+    public function __construct(private FrontmatterParser $frontmatterParser) {}
 
     /**
      * @param  EvalPlan  $plan
@@ -52,7 +55,7 @@ final readonly class EvalRunner
         }
 
         try {
-            $this->applyArm($worktree, $arm['remove'], $arm['strip']);
+            $this->applyArm($worktree, $arm['remove'], $arm['keep'], $arm['strip']);
             Git::run($worktree, [...self::GIT_IDENTITY, 'add', '-A']);
             Git::run($worktree, [...self::GIT_IDENTITY, 'commit', '-q', '--allow-empty', '--no-verify', '-m', 'etruscan eval: arm '.$armName]);
             $this->link($plan['root'], $worktree, $plan['link']);
@@ -103,9 +106,10 @@ final readonly class EvalRunner
 
     /**
      * @param  list<string>  $remove
+     * @param  list<string>  $keep  Folders inside a removed one whose files stay, generated notes excepted.
      * @param  array<string, list<string>>  $strip
      */
-    private function applyArm(string $worktree, array $remove, array $strip): void
+    private function applyArm(string $worktree, array $remove, array $keep, array $strip): void
     {
         foreach ($remove as $path) {
             $target = $worktree.'/'.ltrim($path, '/');
@@ -113,7 +117,7 @@ final readonly class EvalRunner
             if (is_link($target) || File::isFile($target)) {
                 File::delete($target);
             } elseif (File::isDirectory($target)) {
-                File::deleteDirectory($target);
+                $this->removeDirectory($target, array_map(static fn (string $path): string => $worktree.'/'.trim($path, '/').'/', $keep));
             }
         }
 
@@ -132,6 +136,38 @@ final readonly class EvalRunner
 
             File::put($target, $content);
         }
+    }
+
+    /**
+     * Deletes a folder except for the files under the kept ones. A generated
+     * note goes wherever it is: it is the map, also when its group shares a
+     * folder with the knowledge.
+     *
+     * @param  list<string>  $keep  Absolute folders, with a trailing slash.
+     */
+    private function removeDirectory(string $directory, array $keep): void
+    {
+        $kept = [];
+
+        foreach (File::allFiles($directory, true) as $file) {
+            $path = str_replace(DIRECTORY_SEPARATOR, '/', $file->getPathname());
+
+            if (array_any($keep, static fn (string $folder): bool => str_starts_with($path, $folder)) && ! $this->isGenerated($file->getContents())) {
+                $kept[$path] = $file->getContents();
+            }
+        }
+
+        File::deleteDirectory($directory);
+
+        foreach ($kept as $path => $content) {
+            File::ensureDirectoryExists(dirname($path));
+            File::put($path, $content);
+        }
+    }
+
+    private function isGenerated(string $content): bool
+    {
+        return array_key_exists(EtruscanConfig::markerKey(), ($this->frontmatterParser)($content)['frontmatter'] ?? []);
     }
 
     /**

@@ -28,6 +28,7 @@ wikilinks, and an exported index that has fallen behind the notes it indexes.
 - [[duplicate-alias-checker]]
 - [[etruscan-config]]
 - [[knowledge-checker]]
+- [[knowledge-location]]
 - [[knowledge-review-queue]]
 - [[node-graph-builder]]
 - [[rule-baseline]]

@@ -23,6 +23,7 @@ use WellDigit\Etruscan\Services\StructuralMapChecker;
 use WellDigit\Etruscan\Services\UnresolvedAttributeChecker;
 use WellDigit\Etruscan\Services\VocabularyChecker;
 use WellDigit\Etruscan\Utilities\EtruscanConfig;
+use WellDigit\Etruscan\Utilities\KnowledgeLocation;
 
 /**
  * Audits the map for the mistakes annotations invite: duplicate aliases,
@@ -101,6 +102,14 @@ final class EtruscanCheckCommand extends Command
                 ...((is_dir($vaultPath) || $this->option('fresh')) ? $structuralMapChecker($vaultPath, $notes) : []),
                 ...$brokenLinkChecker($vaultPath, $notes),
             ];
+        }
+
+        if (! EtruscanConfig::knowledgeIsConfigured() && EtruscanConfig::knowledgePath() === base_path(KnowledgeLocation::LEGACY)) {
+            $this->line(sprintf(
+                '  Knowledge is read from %1$s/, the default through 1.7. To move it: mkdir -p %2$s && git mv %1$s/* %2$s/',
+                KnowledgeLocation::LEGACY,
+                KnowledgeLocation::DEFAULT,
+            ));
         }
 
         $waiting = count($knowledgeReviewQueue($scannedClasses));

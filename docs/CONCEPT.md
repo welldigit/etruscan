@@ -40,7 +40,7 @@ Most classes need no prose. The ones that do are **landmarks**: a class with `#[
 
 ### 3. Knowledge as Code: what must be true and why (human-owned)
 
-Knowledge lives in `knowledge/` as markdown files with a small frontmatter. Each entry has an `id`, a `type`, a `title`, a `status`, a `provenance`, and an `about` list naming the inventory items it describes (by alias, `class:` id, FQCN or unique short name).
+Knowledge lives in `.etruscan/knowledge/` as markdown files with a small frontmatter. Each entry has an `id`, a `type`, a `title`, a `status`, a `provenance`, and an `about` list naming the inventory items it describes (by alias, `class:` id, FQCN or unique short name).
 
 | Type | What it holds | Example |
 | ---- | ------------- | ------- |
@@ -65,7 +65,7 @@ Generation only ever fills in missing witnesses. Moving one is a person's statem
 
 **Provenance.** An entry is `human`, `agent-proposed` or `human-approved`. Agents may write knowledge (through the `record-finding` tool), but only a person makes it trusted, with `etruscan:approve <id>`. Every entry the tools serve ends with a **trust line**, for example `Trust: refund-cap · human · drifted — the code it describes changed since a person last checked it: verify in source.` An agent reads that line before repeating the claim.
 
-**The review loop.** Witnesses and provenance are worth only as much as the people who act on them, so acting is one command. `etruscan:review` is the queue: every broken, drifted or unapproved entry, with what to run next, and for a drifted one the commits and diff of the class since the commit that wrote its witness, which is when a person last checked the words. `--walk` steps through it; `approve --all`, `verify --drifted` and `reject` work in bulk. In a pull request, `review --changed=<base>` narrows the queue to the entries the change touched, and `--format=github`, `markdown` or `json` put it where reviewers look. Every decision is a diff under `knowledge/`.
+**The review loop.** Witnesses and provenance are worth only as much as the people who act on them, so acting is one command. `etruscan:review` is the queue: every broken, drifted or unapproved entry, with what to run next, and for a drifted one the commits and diff of the class since the commit that wrote its witness, which is when a person last checked the words. `--walk` steps through it; `approve --all`, `verify --drifted` and `reject` work in bulk. In a pull request, `review --changed=<base>` narrows the queue to the entries the change touched, and `--format=github`, `markdown` or `json` put it where reviewers look. Every decision is a diff under `.etruscan/knowledge/`.
 
 **Links to code and tests.** A spec is bound to code through its `about` list or a `#[\EtruscanSpec('refund-cap')]` on a class or method. Its tests are the ones the team already tags with its id: Pest `->group('refund-cap')`, PHPUnit `#[Group('refund-cap')]` or `@group refund-cap`. Looking up a spec shows what implements it and where it is tested; `etruscan:check` warns about an active spec with no code or no test.
 
@@ -112,7 +112,7 @@ write
   ├─ .reports/traces.json              tests and coverage per item
   └─ .reports/history.json             git history per item
 stamp
-  └─ knowledge/**.md                   missing witnesses only
+  └─ .etruscan/knowledge/**.md         missing witnesses only
 export (etruscan:export)
   └─ .etruscan/map.md                  budgeted orientation index
 ```
@@ -140,19 +140,19 @@ The tools run inside the Laravel Boost MCP server when Boost is installed, or th
 ```
 app/ (or src/)                 your code; optional #[\Etruscan…] attributes
 etruscan.php                   optional manifest: rules, items, landmarks, kinds
-knowledge/
-  specs/  decisions/  findings/  notes/  rules/  terms/
 tests/                         your tests; ->group('spec-id') links them to specs
 .etruscan/                     committed
   <alias>.md                   one note per landmark
   map.md                       the orientation index (import it in CLAUDE.md)
+  knowledge/                   written by people, never by generation
+    specs/  decisions/  findings/  notes/  rules/  terms/
   rules-baseline.json          accepted rule violations (only if you use --baseline)
   .reports/                    git-ignored, machine-local, rebuilt by generate
     inventory.json  reference-index.json  traces.json  history.json  usage.jsonl
 config/etruscan.php            optional; every setting also has an env variable
 ```
 
-Folders under `knowledge/` are a convention (`etruscan:new` follows it); the `type` field is what counts.
+Folders under `.etruscan/knowledge/` are a convention (`etruscan:new` follows it); the `type` field is what counts.
 
 ### In the package
 
@@ -190,7 +190,7 @@ For a project with no specs at all, start with decisions and terms: they take mi
 
 - Change code as usual; run `etruscan:generate` before committing.
 - Run `etruscan:review --walk` when check says entries wait. For a drifted entry, read the words beside the diff it shows; if they still hold, verify; if not, edit them and then verify.
-- Review `knowledge/` changes in pull requests like code. Approve good agent findings (`etruscan:approve`, several ids or `--all`); reject the rest (`etruscan:reject`).
+- Review `.etruscan/knowledge/` changes in pull requests like code. Approve good agent findings (`etruscan:approve`, several ids or `--all`); reject the rest (`etruscan:reject`).
 - Write a decision when you make one, a spec when you start a feature, a rule when a review comment repeats itself.
 
 **For agents**
@@ -233,7 +233,7 @@ For a project with no specs at all, start with decisions and terms: they take mi
 | Landmark | An item worth a human sentence; it gets a note |
 | Note | The markdown file for a landmark in `.etruscan/` |
 | Manifest | `etruscan.php`: classification without attributes |
-| Knowledge entry | A markdown file in `knowledge/` bound to items through `about` |
+| Knowledge entry | A markdown file in `.etruscan/knowledge/` bound to items through `about` |
 | Witness | The hash of an item when a person last checked an entry's words |
 | Freshness | Whether an entry's witnesses still match the code: current, drifted, broken, unstamped, unbound |
 | Provenance | Who stands behind an entry: human, agent-proposed, human-approved |

@@ -408,11 +408,12 @@ final class EtruscanReviewCommand extends Command
 
         $this->line('');
         $this->info(sprintf(
-            'Approved %d, verified %d, rejected %d, skipped %d. The changes are in knowledge/ for your commit.',
+            'Approved %d, verified %d, rejected %d, skipped %d. The changes are in %s/ for your commit.',
             $done['approved'],
             $done['verified'],
             $done['rejected'],
             $done['skipped'],
+            SourcePathRelativizer::relativize(EtruscanConfig::knowledgePath()),
         ));
     }
 

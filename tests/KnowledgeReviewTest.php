@@ -343,3 +343,26 @@ test('check points at the review when knowledge waits for a person', function ()
     Artisan::call('etruscan:check');
     expect(Artisan::output())->toContain('1 knowledge entry waits for a person');
 });
+
+test('moving an entry to another folder is not taken for a check', function () {
+    reviewEntry($this->knowledgePath, 'cap', 'human', ['Fixture\Review\Refunds']);
+    reviewStamp($this->sourcePath);
+    reviewGit($this->root, 'init', '-q');
+    reviewGit($this->root, 'add', '.');
+    reviewGit($this->root, 'commit', '-q', '-m', 'Write the cap spec');
+    $base = trim(reviewGit($this->root, 'rev-parse', 'HEAD'));
+
+    reviewSource($this->sourcePath, cap: 250);
+    reviewGit($this->root, 'commit', '-q', '-am', 'Raise the refund cap');
+
+    File::ensureDirectoryExists($this->root.'/.etruscan');
+    reviewGit($this->root, 'mv', 'knowledge', '.etruscan/knowledge');
+    reviewGit($this->root, 'commit', '-q', '-m', 'Move the knowledge');
+    config()->set('etruscan.knowledge_path', $this->root.'/.etruscan/knowledge');
+
+    $entry = app(KnowledgeBase::class)()['cap'];
+    $change = app(WitnessHistory::class)->since($entry->path, $entry->witness['Fixture\Review\Refunds'], (string) realpath($this->sourcePath.'/Refunds.php'));
+
+    expect($change['base'] ?? null)->toBe($base)
+        ->and($change['commits'] ?? [])->toHaveCount(1);
+});
