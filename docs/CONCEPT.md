@@ -53,7 +53,7 @@ Knowledge lives in `knowledge/` as markdown files with a small frontmatter. Each
 
 Three mechanisms make this knowledge trustworthy instead of just present.
 
-**Witnesses and freshness.** When `etruscan:generate` first sees an entry, it records a **witness** for each item in `about`: the item's surface hash (or its body hash, for an entry marked `strict: true`). From then on, every check compares the witness with the current hash:
+**Witnesses and freshness.** When `etruscan:generate` first sees an entry, it records a **witness** for each item in `about`: the item's surface hash (or its body hash, for an entry marked `strict: true`, taken from the parsed code so formatting, comments and local renames do not count). An entry can also be about a config key, `config:billing.refunds.window`, whose witness is the expression the config file declares for it. From then on, every check compares the witness with the current hash:
 
 - `current`: the code is as it was when a person last checked the words;
 - `drifted`: the code changed since; a person re-reads the entry and runs `etruscan:verify <id>` to re-stamp it;

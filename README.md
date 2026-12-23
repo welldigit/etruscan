@@ -198,6 +198,7 @@ provenance: human     # human, agent-proposed or human-approved
 about:
   - refund-order                    # an alias, class:FQCN, an FQCN or a unique short name
   - App\Domain\Billing\Ledger
+  - config:billing.refunds.window   # a key in config/billing.php
 witness:              # written by Etruscan; do not edit
   "App\Domain\Billing\Ledger": 4be1c09a7d21
   "refund-order": 9f3e2a10c4b8
@@ -211,7 +212,7 @@ Refunds are capped at the captured amount, never the authorised one.
 
 `php artisan etruscan:new spec "A refund never exceeds the original charge" --about=refund-order` scaffolds one (`--agent` marks it agent-proposed). Only two lines are ever written by Etruscan: the `witness` block and, on approval, `provenance`.
 
-**Freshness.** The witness records each item's hash when a person last checked the words: the hash of its public surface (class header, public method signatures, public constants and enum cases with their values, and public properties), or of its whole body with `strict: true`. So a spec about `RUNS_PER_PROMPT = 3` drifts when it becomes 4, while a private change leaves it alone. `etruscan:generate` stamps missing witnesses and never moves an existing one, except to restamp a witness taken under another hashing of the same code: after switching an entry to or from `strict`, or one stamped by 1.5, whose surface left out constants, cases and properties. When the code changes, the entry reads as **drifted** until a person re-reads it and runs `php artisan etruscan:verify refund-cap`; that witness change shows in the diff, so the statement is reviewed like any other. An entry naming a class that no longer exists is **broken**. `etruscan:check` reports broken references and malformed entries as errors, drifted and unstamped entries as warnings.
+**Freshness.** The witness records each item's hash when a person last checked the words: the hash of its public surface (class header, public method signatures, public constants and enum cases with their values, and public properties), or of its whole body with `strict: true`. So a spec about `RUNS_PER_PROMPT = 3` drifts when it becomes 4, while a private change leaves it alone. The body is hashed as parsed, not as typed: whitespace, comments and renamed local variables do not drift a strict entry, while a changed value, operator, call or parameter name does. A `config:file.key` reference witnesses the expression `config/file.php` declares for that key, read from the file rather than loaded, so `env('REFUND_WINDOW', 14)` drifts when its default changes and never because of the environment; `config:file` witnesses the whole file. `etruscan:generate` stamps missing witnesses and never moves an existing one, except to restamp a witness taken under another hashing of the same code: after switching an entry to or from `strict`, one stamped by 1.5, whose surface left out constants, cases and properties, or a strict one stamped by 1.6, which hashed the raw source. When the code changes, the entry reads as **drifted** until a person re-reads it and runs `php artisan etruscan:verify refund-cap`; that witness change shows in the diff, so the statement is reviewed like any other. An entry naming a class that no longer exists is **broken**. `etruscan:check` reports broken references and malformed entries as errors, drifted and unstamped entries as warnings.
 
 **Provenance.** An agent may draft knowledge, but only a person makes it trusted: an `agent-proposed` entry is served with a warning until `php artisan etruscan:approve <id>` promotes it to `human-approved`.
 
@@ -412,7 +413,7 @@ php artisan etruscan:mcp                          # the MCP server (stdio)
 | `tests_path`       | `ETRUSCAN_TESTS`                             | `'tests'`        | Where tests tagged with a spec id (`->group('id')`, `#[Group('id')]`, `@group id`) are looked up |
 | `coverage_report`  | `ETRUSCAN_COVERAGE`                          | `null`           | A Clover coverage report; when set, test traces carry line coverage per class |
 | `history_commits`  | `ETRUSCAN_HISTORY_COMMITS`                   | `0`              | Recent commits read for history evidence; off by default, try `500` |
-| `orientation_budget` | `ETRUSCAN_ORIENTATION_BUDGET`              | `1500`           | Token cap for `map.md`; over it, descriptions are clipped, then landmark lines capped per group. `0` turns the cap off |
+| `orientation_budget` | `ETRUSCAN_ORIENTATION_BUDGET`              | `1500`           | Token cap for `map.md`; over it, descriptions are clipped, then each group keeps its most-referenced landmarks. `0` turns the cap off |
 | `group_by`         | `ETRUSCAN_GROUP_BY`                          | `null` (flat)    | Axis key(s) for subfolder grouping; comma-separated list or array nests folders in order                    |
 | `generated_marker` | —                                            | `generated_by`   | Frontmatter key marking generated notes                                                                     |
 | `generated_value`  | —                                            | `etruscan`       | Value stamped under the marker key                                                                          |
@@ -474,8 +475,9 @@ php artisan etruscan:export --output=docs/map.md
 kinds, domains), then every landmark as a single line — alias, source path, and
 its description clipped to 140 characters — grouped by your `group_by` axis. It is
 capped by `orientation_budget` (1,500 tokens by default): over it, descriptions are
-shortened, then left out, then landmark lines are capped per group, and the file
-says what was cut. The map tools serve the rest on demand.
+shortened, then left out; then each group keeps full lines only for its
+most-referenced landmarks (a human description counts extra) and names the next
+ones by alias on one line, and the file says what was cut. The map tools serve the rest on demand.
 
 Once `{vault}/map.md` exists, every `etruscan:generate` refreshes it, so the
 committed index moves with the notes. An export written elsewhere with `--output`

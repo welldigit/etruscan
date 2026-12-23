@@ -21,11 +21,14 @@ final readonly class MarkdownNoteRenderer
      * carried over from the existing note (keyed by alias), never derived or rewritten.
      * Plain prose is tidy-wrapped to a readable width; text carrying its own
      * formatting passes through byte-for-byte (see wrapDescription).
+     *
+     * @param  list<string>  $existingKeyOrder  Frontmatter keys of the note being replaced, in its order.
      */
-    public function __invoke(NoteContent $noteContent, string $markerKey, string $markerValue, string $manualContent = '', string $carriedDescription = ''): string
+    public function __invoke(NoteContent $noteContent, string $markerKey, string $markerValue, string $manualContent = '', string $carriedDescription = '', array $existingKeyOrder = []): string
     {
         $frontmatter = $noteContent->frontmatter;
         $frontmatter[$markerKey] = $markerValue;
+        $frontmatter = $this->keepKeyOrder($frontmatter, $existingKeyOrder);
 
         $lines = ['---'];
 
@@ -85,6 +88,37 @@ final readonly class MarkdownNoteRenderer
         }
 
         return $markdown;
+    }
+
+    /**
+     * The frontmatter in the order the note already has it: the keys the
+     * existing note shares with this one take the slots those keys hold in
+     * the generated order, filled in the existing note's order, and new keys
+     * keep their generated place. A regeneration that changes no value then
+     * changes no line, whatever order the axes were merged in.
+     *
+     * @param  array<string, string|list<string>>  $frontmatter
+     * @param  list<string>  $existingKeyOrder
+     * @return array<string, string|list<string>>
+     */
+    private function keepKeyOrder(array $frontmatter, array $existingKeyOrder): array
+    {
+        $shared = array_values(array_filter($existingKeyOrder, static fn (string $key): bool => array_key_exists($key, $frontmatter)));
+
+        if ($shared === []) {
+            return $frontmatter;
+        }
+
+        $sharedSet = array_flip($shared);
+        $ordered = [];
+
+        foreach (array_keys($frontmatter) as $key) {
+            $key = (string) $key;
+            $slotKey = isset($sharedSet[$key]) ? array_shift($shared) : $key;
+            $ordered[$slotKey] = $frontmatter[$slotKey];
+        }
+
+        return $ordered;
     }
 
     /**

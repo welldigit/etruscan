@@ -37,7 +37,7 @@ use WellDigit\Etruscan\Attributes\EtruscanSpec;
 use WellDigit\Etruscan\Payloads\ReferenceEvidence;
 
 /**
- * @phpstan-type ClassFact array{fqcn: string, declaration: string, start: int, end: int, surface: list<string>, members: list<string>, specs: list<string>, extends: string|null, attributes: list<array{fqcn: string, args: list<string>}>, evidence: list<ReferenceEvidence>}
+ * @phpstan-type ClassFact array{fqcn: string, declaration: string, start: int, end: int, surface: list<string>, members: list<string>, specs: list<string>, fingerprint: string, extends: string|null, attributes: list<array{fqcn: string, args: list<string>}>, evidence: list<ReferenceEvidence>}
  */
 #[\EtruscanNode('class-fact-visitor')]
 #[\EtruscanLayer('visitor')]
@@ -58,6 +58,8 @@ final class ClassFactVisitor extends NodeVisitorAbstract
     private array $classStack = [];
 
     private ?Standard $printer = null;
+
+    private ?BodyFingerprinter $bodyFingerprinter = null;
 
     public function enterNode(Node $node): ?int
     {
@@ -105,7 +107,11 @@ final class ClassFactVisitor extends NodeVisitorAbstract
     public function leaveNode(Node $node): ?int
     {
         if ($node instanceof ClassLike) {
-            array_pop($this->classStack);
+            $index = array_pop($this->classStack);
+
+            if ($index !== null) {
+                $this->classes[$index]['fingerprint'] = ($this->bodyFingerprinter ??= new BodyFingerprinter)($node);
+            }
         }
 
         return null;
@@ -165,6 +171,7 @@ final class ClassFactVisitor extends NodeVisitorAbstract
             'surface' => [$this->header($node)],
             'members' => [],
             'specs' => $this->specIds($node->attrGroups),
+            'fingerprint' => '',
             'declaration' => match (true) {
                 $node instanceof Interface_ => 'interface',
                 $node instanceof Trait_ => 'trait',

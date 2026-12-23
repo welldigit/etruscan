@@ -10,11 +10,13 @@ use WellDigit\Etruscan\Payloads\ScannedClass;
  * Resolves the references knowledge uses for inventory items — an alias,
  * `class:FQCN`, a bare FQCN or a unique short class name — to the item and
  * its current witness hashes. Built from a fresh scan during generation and
- * checks, or from the inventory file inside the map tools.
+ * checks, or from the inventory file inside the map tools. A `config:file.key`
+ * reference resolves to the config key it names, read from the file on each
+ * call (see ConfigItemReader).
  *
  * @phpstan-import-type InventoryData from InventoryIndex
  *
- * @phpstan-type ResolvedItem array{id: string, fqcn: string, alias: string|null, kind: string, axes: array<string, list<string>>, source: string, surface: string, legacy: string, body: string}
+ * @phpstan-type ResolvedItem array{id: string, fqcn: string, alias: string|null, kind: string, axes: array<string, list<string>>, source: string, surface: string, legacy: string, body: string, legacy_body: string}
  */
 #[\EtruscanNode('item-resolver')]
 #[\EtruscanLayer('service')]
@@ -41,6 +43,7 @@ final readonly class ItemResolver
             'surface' => $class->surfaceHash,
             'legacy' => $class->legacySurfaceHash === '' ? $class->surfaceHash : $class->legacySurfaceHash,
             'body' => $class->bodyHash,
+            'legacy_body' => $class->legacyBodyHash === '' ? $class->bodyHash : $class->legacyBodyHash,
         ], $scannedClasses));
     }
 
@@ -59,6 +62,7 @@ final readonly class ItemResolver
             'surface' => $item['surface'],
             'legacy' => $item['legacy'] ?? $item['surface'],
             'body' => $item['body'],
+            'legacy_body' => $item['legacy_body'] ?? $item['body'],
         ], $inventory['items'] ?? []));
     }
 
@@ -67,7 +71,7 @@ final readonly class ItemResolver
      */
     public function resolve(string $reference): ?array
     {
-        return $this->byKey[strtolower(ltrim(trim($reference), '\\'))] ?? null;
+        return $this->byKey[strtolower(ltrim(trim($reference), '\\'))] ?? ConfigItemReader::item($reference);
     }
 
     /**
@@ -88,8 +92,9 @@ final readonly class ItemResolver
     /**
      * Whether a witness that no longer matches was stamped for the same code
      * under another hashing: the entry switched between surface and strict
-     * mode, or the witness predates the surface covering constants, enum cases
-     * and properties. Such a witness says nothing about drift, so generation
+     * mode, the witness predates the surface covering constants, enum cases
+     * and properties, or a strict witness hashed the raw source bytes before
+     * the body hash learnt to ignore formatting and local renames. Such a witness says nothing about drift, so generation
      * restamps it rather than check reporting the code as changed.
      */
     public function restampable(string $reference, bool $strict, string $witness): bool
@@ -100,7 +105,9 @@ final readonly class ItemResolver
             return false;
         }
 
-        $equivalents = $strict ? [$item['surface'], $item['legacy']] : [$item['body'], $item['legacy']];
+        $equivalents = $strict
+            ? [$item['surface'], $item['legacy'], $item['legacy_body']]
+            : [$item['body'], $item['legacy'], $item['legacy_body']];
 
         return in_array($witness, $equivalents, true);
     }

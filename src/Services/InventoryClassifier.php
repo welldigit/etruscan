@@ -64,7 +64,7 @@ final class InventoryClassifier
                 }
             }
 
-            $axes = [...$axes, ...($items[$key] ?? []), ...$scannedClass->axes];
+            $axes = $this->ordered([...$axes, ...($items[$key] ?? []), ...$scannedClass->axes], $scannedClass->axes);
 
             $alias = $scannedClass->alias;
             $landmarkAlias = $landmarkAliasByFqcn[$key] ?? null;
@@ -110,6 +110,28 @@ final class InventoryClassifier
         }
 
         return $classified;
+    }
+
+    /**
+     * The merged axes with the class's own attributes first, in the order
+     * they are declared, then the axes only the manifest gives. A merge keeps
+     * the order keys were first seen in, which put manifest axes ahead of the
+     * attributes and reordered every note's frontmatter once a manifest rule
+     * named an axis the attributes also set.
+     *
+     * @param  array<string, list<string>>  $merged
+     * @param  array<string, list<string>>  $attributeAxes
+     * @return array<string, list<string>>
+     */
+    private function ordered(array $merged, array $attributeAxes): array
+    {
+        $ordered = [];
+
+        foreach (array_keys($attributeAxes) as $axis) {
+            $ordered[$axis] = $merged[$axis];
+        }
+
+        return [...$ordered, ...$merged];
     }
 
     /**

@@ -22,7 +22,7 @@ use WellDigit\Etruscan\Utilities\EtruscanConfig;
         {type : spec, decision, finding, note, rule or term}
         {title : One line saying what the entry is about}
         {--id= : The permanent id; defaults to a slug of the title}
-        {--about=* : An item the entry is about: alias, class:FQCN, FQCN or short class name (repeatable)}
+        {--about=* : An item the entry is about: alias, class:FQCN, FQCN, short class name or config:file.key (repeatable)}
         {--agent : Mark the entry as agent-proposed until a person approves it}')]
 #[\EtruscanNode('etruscan-new')]
 #[\EtruscanLayer('command')]

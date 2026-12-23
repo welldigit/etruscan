@@ -15,7 +15,9 @@ description: >
 The code says what the system does. `knowledge/` says what it must do and
 why. Each entry is a markdown file with frontmatter: `id`, `type` (spec,
 decision, finding, note, rule, term), `title`, `status`, `provenance` and
-`about`, the classes it describes.
+`about`, the classes it describes (or config keys, as
+`config:billing.refunds.window`). A value that lives in `config/` is
+witnessed through its `config:` key, so changing it drifts the entry.
 
 ## Reading
 

@@ -457,3 +457,19 @@ test('a landmark named for a class that already carries an alias keeps the attri
         ->toContain("Manifest landmark [other-name] names Fixture\\App\\Support\\Named, which already carries #[\\EtruscanNode('named')]; the attribute wins.")
         ->toContain('Manifest names Fixture\App\Domain\Billing\Actions\CreateInvoice as two landmarks, [create-invoice] and [twice]; keep one alias.');
 });
+
+test('the class own axis attributes keep their declared order ahead of manifest axes', function () {
+    File::put($this->fixtureDirectory.'/Domain/Billing/Actions/RefundInvoice.php', <<<'PHP'
+        <?php
+        namespace Fixture\App\Domain\Billing\Actions;
+        use WellDigit\Etruscan\Attributes\Vocabulary\EtruscanContext;
+        use WellDigit\Etruscan\Attributes\Vocabulary\EtruscanLayer;
+        #[EtruscanLayer('action')]
+        #[EtruscanContext('core')]
+        final class RefundInvoice {}
+        PHP);
+
+    $refund = inventoryByFqcn(app(CodebaseScanner::class)([$this->fixtureDirectory]))['Fixture\App\Domain\Billing\Actions\RefundInvoice'];
+
+    expect(array_keys($refund->axes))->toBe(['layer', 'context', 'domain']);
+});

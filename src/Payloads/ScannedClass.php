@@ -20,9 +20,10 @@ final readonly class ScannedClass
      * @param  string  $declaration  What the source declares: class, interface, trait or enum.
      * @param  string  $kind  What the item is in its framework — model, controller, job… — or the declaration when unknown.
      * @param  string  $surfaceHash  Hash of what callers see: the declaration line, public method signatures, public constants, enum cases and public properties.
-     * @param  string  $bodyHash  Hash of the whole class source.
+     * @param  string  $bodyHash  Hash of the whole class as parsed: whitespace, comments and local variable names left out (see BodyFingerprinter).
      * @param  list<string>  $specs  Spec ids the class or its methods declare with #[\EtruscanSpec].
      * @param  string  $legacySurfaceHash  The surface hash as 1.5 computed it (declaration and methods only), so a witness stamped then can be restamped instead of reported as drift.
+     * @param  string  $legacyBodyHash  The body hash as 1.6 computed it (raw source bytes), for the same restamping of strict witnesses.
      */
     public function __construct(
         public string $fqcn,
@@ -38,6 +39,7 @@ final readonly class ScannedClass
         public string $bodyHash = '',
         public array $specs = [],
         public string $legacySurfaceHash = '',
+        public string $legacyBodyHash = '',
     ) {}
 
     /**
@@ -68,6 +70,7 @@ final readonly class ScannedClass
             bodyHash: $this->bodyHash,
             specs: $this->specs,
             legacySurfaceHash: $this->legacySurfaceHash,
+            legacyBodyHash: $this->legacyBodyHash,
         );
     }
 

@@ -49,6 +49,12 @@ final class TestTraceIndex
 
     public const int VERSION = 2;
 
+    /** First folders under the tests root that name a suite rather than a namespace. */
+    private const array SUITE_FOLDERS = ['unit', 'feature', 'integration', 'functional', 'browser', 'arch', 'e2e', 'acceptance'];
+
+    /** Test folders that may be missing from a class's namespace before its name no longer counts as a mirror. */
+    private const int FOREIGN_FOLDERS_ALLOWED = 1;
+
     /** @var array{key: string, data: TraceData|null}|null */
     private ?array $memo = null;
 
@@ -216,7 +222,7 @@ final class TestTraceIndex
                 }
             }
 
-            foreach ($this->mirrored($relative, $idsByShortName) as $id) {
+            foreach ($this->mirrored($file->getRelativePathname(), $idsByShortName) as $id) {
                 $direct[$id][] = $relative;
             }
         }
@@ -225,28 +231,42 @@ final class TestTraceIndex
     }
 
     /**
-     * The items a test file mirrors by name: `FooTest.php` for a class `Foo`.
-     * When several classes share the short name, the one whose namespace
-     * the test's folders show best counts, and on a tie the shallower one.
+     * The items a test file mirrors by name: `FooTest.php` for a class `Foo`,
+     * as long as the test's folders do not place it elsewhere. The folders
+     * under the tests root, past a suite folder such as `Unit` or `Feature`,
+     * must all appear in the class's namespace but one: `Feature/Http/
+     * FooTest.php` still mirrors `App\Controllers\Foo`, while `Feature/Admin/
+     * Pages/PlanTest.php`, a page test, does not mirror the enum
+     * `App\Billing\Enums\Plan`. When several classes qualify,
+     * the one whose namespace the folders show best counts, and on a tie the
+     * shallower one.
      *
+     * @param  string  $relativePath  The test file, relative to the tests root.
      * @param  array<string, array<string, string>>  $idsByShortName  Lower-cased short name => lower-cased FQCN => item id.
      * @return list<string>
      */
     private function mirrored(string $relativePath, array $idsByShortName): array
     {
+        $relativePath = str_replace('\\', '/', $relativePath);
         $candidates = $idsByShortName[strtolower(substr(basename($relativePath), 0, -strlen('Test.php')))] ?? [];
+        $directory = dirname($relativePath);
+        $folders = $directory === '.' ? [] : array_map(strtolower(...), explode('/', $directory));
 
-        if (count($candidates) <= 1) {
-            return array_values($candidates);
+        if ($folders !== [] && in_array($folders[0], self::SUITE_FOLDERS, true)) {
+            array_shift($folders);
         }
 
-        $folders = array_map(strtolower(...), explode('/', str_replace('\\', '/', dirname($relativePath))));
         $best = [];
         $bestScore = null;
 
         foreach ($candidates as $fqcn => $id) {
             $segments = explode('\\', $fqcn);
             array_pop($segments);
+
+            if (count(array_diff($folders, $segments)) > self::FOREIGN_FOLDERS_ALLOWED) {
+                continue;
+            }
+
             // Namespace segments the folders show win; then the shallower class.
             $score = 100 * count(array_intersect($segments, $folders)) - count($segments);
 
