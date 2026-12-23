@@ -12,4 +12,7 @@ generated_by: etruscan
 
 ## Referenced by
 
+- [[broken-link-checker]]
+- [[eval-runner]]
 - [[knowledge-base]]
+- [[knowledge-location]]

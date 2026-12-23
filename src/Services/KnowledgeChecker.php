@@ -10,6 +10,8 @@ use WellDigit\Etruscan\Enums\KnowledgeType;
 use WellDigit\Etruscan\Payloads\CheckFinding;
 use WellDigit\Etruscan\Payloads\KnowledgeEntry;
 use WellDigit\Etruscan\Payloads\ScannedClass;
+use WellDigit\Etruscan\Utilities\EtruscanConfig;
+use WellDigit\Etruscan\Utilities\KnowledgeLocation;
 
 /**
  * Audits the knowledge folder against a fresh scan: malformed entries and
@@ -38,6 +40,18 @@ final readonly class KnowledgeChecker
             static fn (string $problem): CheckFinding => new CheckFinding(CheckCategory::Knowledge, CheckSeverity::Error, $problem),
             $this->knowledgeBase->problems,
         );
+
+        // Half-moved knowledge: the new folder wins, so entries left behind
+        // in the old one would otherwise go unread without a word.
+        if (! EtruscanConfig::knowledgeIsConfigured()
+            && EtruscanConfig::knowledgePath() !== base_path(KnowledgeLocation::LEGACY)
+            && KnowledgeLocation::holdsEntries(base_path(KnowledgeLocation::LEGACY))) {
+            $findings[] = new CheckFinding(CheckCategory::Knowledge, CheckSeverity::Warning, sprintf(
+                '%1$s/ still holds knowledge entries, which are not read now that %2$s/ has some. Move them to %2$s/, or set knowledge_path.',
+                KnowledgeLocation::LEGACY,
+                KnowledgeLocation::DEFAULT,
+            ));
+        }
 
         foreach ($entries as $entry) {
             $assessment = KnowledgeFreshness::assess($entry, $resolver);

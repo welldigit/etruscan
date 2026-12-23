@@ -15,7 +15,7 @@ Kinds: class, command, enum, exception, mcp-server, mcp-tool.
 - check-severity (src/Enums/CheckSeverity.php)
 - check-finding (src/Payloads/CheckFinding.php)
 - etruscan-check (src/Commands/EtruscanCheckCommand.php)
-- also: check-category, digest-staleness-checker, unresolved-attribute-checker, source-freshness, structural-map-checker, broken-link-checker, duplicate-alias-checker, vocabulary-checker, knowledge-checker, rule-checker, rule-baseline
+- also: check-category, digest-staleness-checker, unresolved-attribute-checker, broken-link-checker, source-freshness, structural-map-checker, duplicate-alias-checker, vocabulary-checker, knowledge-checker, rule-checker, rule-baseline
 
 ## cli
 
@@ -51,8 +51,8 @@ Kinds: class, command, enum, exception, mcp-server, mcp-tool.
 
 ## inventory
 
-- inventory-index (src/Services/InventoryIndex.php)
 - source-path-relativizer (src/Utilities/SourcePathRelativizer.php)
+- inventory-index (src/Services/InventoryIndex.php)
 - inventory-classifier (src/Services/InventoryClassifier.php)
 - also: fqcn-pattern, manifest-loader, kind-resolver, manifest, vendor-ancestry
 
@@ -61,7 +61,7 @@ Kinds: class, command, enum, exception, mcp-server, mcp-tool.
 - knowledge-base (src/Services/KnowledgeBase.php)
 - knowledge-type (src/Enums/KnowledgeType.php)
 - etruscan-review (src/Commands/EtruscanReviewCommand.php)
-- also: record-finding, item-resolver, provenance, etruscan-approve, knowledge-entry, etruscan-verify, knowledge-lens, etruscan-reject, knowledge-stamper, etruscan-new, knowledge-checker, knowledge-freshness, rule-checker, knowledge-review-queue, rule, entry-selection, knowledge-writer, rule-selector, spec-test-index, config-item-reader, review-item, rule-baseline, etruscan-spec, frontmatter-parser, witness-history
+- also: record-finding, item-resolver, provenance, etruscan-approve, knowledge-entry, etruscan-verify, knowledge-location, etruscan-reject, knowledge-lens, etruscan-new, knowledge-checker, knowledge-stamper, knowledge-freshness, rule-checker, frontmatter-parser, knowledge-review-queue, rule, entry-selection, knowledge-writer, rule-selector, spec-test-index, config-item-reader, review-item, rule-baseline, etruscan-spec, witness-history
 
 ## mcp
 

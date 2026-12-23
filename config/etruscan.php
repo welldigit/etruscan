@@ -40,10 +40,13 @@ return [
     | Knowledge as Code: human-owned markdown entries (specs, decisions,
     | findings, notes, rules, terms), each bound to inventory items through
     | its `about` list. Generation never rewrites them; it only stamps the
-    | witness hashes etruscan:check uses to flag drift.
+    | witness hashes etruscan:check uses to flag drift. Left unset (null),
+    | entries live in `.etruscan/knowledge`; a project that still keeps them
+    | in `knowledge` at the application root, the default through 1.7, goes on
+    | using that folder until they are moved.
     */
 
-    'knowledge_path' => env('ETRUSCAN_KNOWLEDGE', 'knowledge'),
+    'knowledge_path' => env('ETRUSCAN_KNOWLEDGE'),
 
     /*
     | Where the tests live. A test tagged with a spec id — Pest's

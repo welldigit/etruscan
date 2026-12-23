@@ -22,11 +22,13 @@ of the package, which is what kept static analysis pinned below level 9.
 ## References
 
 - [[absolute-path-resolver]]
+- [[knowledge-location]]
 - [[scanned-folder-resolver]]
 - [[token-estimator]]
 
 ## Referenced by
 
+- [[broken-link-checker]]
 - [[consultation-recorder]]
 - [[digest-staleness-checker]]
 - [[etruscan-approve]]
@@ -41,10 +43,14 @@ of the package, which is what kept static analysis pinned below level 9.
 - [[etruscan-service-provider]]
 - [[etruscan-usage]]
 - [[etruscan-verify]]
+- [[eval-plan-loader]]
+- [[eval-runner]]
 - [[evidence-lens]]
 - [[history-index]]
 - [[knowledge-base]]
+- [[knowledge-checker]]
 - [[knowledge-lens]]
+- [[knowledge-location]]
 - [[lookup-node]]
 - [[manifest-loader]]
 - [[map-digest-renderer]]

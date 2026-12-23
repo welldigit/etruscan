@@ -17,6 +17,7 @@ generated_by: etruscan
 - [[knowledge-checker]]
 - [[knowledge-entry]]
 - [[knowledge-lens]]
+- [[knowledge-location]]
 - [[record-finding]]
 - [[rule]]
 - [[rule-checker]]

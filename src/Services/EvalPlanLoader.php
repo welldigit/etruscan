@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace WellDigit\Etruscan\Services;
 
 use Illuminate\Support\Facades\File;
+use WellDigit\Etruscan\Utilities\EtruscanConfig;
+use WellDigit\Etruscan\Utilities\KnowledgeLocation;
+use WellDigit\Etruscan\Utilities\SourcePathRelativizer;
 
 /**
  * Reads an eval plan: the PHP file that says which real tasks to give an
@@ -13,7 +16,7 @@ use Illuminate\Support\Facades\File;
  * taken away). Everything the plan leaves out gets a default that works
  * for Claude Code in a Laravel Boost project.
  *
- * @phpstan-type EvalArm array{remove: list<string>, strip: array<string, list<string>>, env: array<string, string>, args: list<string>}
+ * @phpstan-type EvalArm array{remove: list<string>, keep: list<string>, strip: array<string, list<string>>, env: array<string, string>, args: list<string>}
  * @phpstan-type EvalTask array{prompt: string, check: string|null, ref: string, setup: string|null}
  * @phpstan-type EvalPlan array{name: string, root: string, agent: list<string>, timeout: int, runs: int, link: list<string>, arms: array<string, EvalArm>, tasks: array<string, EvalTask>}
  */
@@ -103,6 +106,7 @@ final readonly class EvalPlanLoader
 
             $arms[$name] = [
                 'remove' => $this->strings($arm['remove'] ?? null),
+                'keep' => $this->strings($arm['keep'] ?? null),
                 'strip' => $strip,
                 'env' => array_map(strval(...), array_filter(is_array($arm['env'] ?? null) ? $arm['env'] : [], static fn (mixed $value, mixed $key): bool => is_string($key) && is_scalar($value), ARRAY_FILTER_USE_BOTH)),
                 'args' => $this->strings($arm['args'] ?? null),
@@ -136,6 +140,10 @@ final readonly class EvalPlanLoader
             'map' => [],
             'bare' => [
                 'remove' => self::MAP_PATHS,
+                'keep' => array_values(array_unique([
+                    KnowledgeLocation::DEFAULT,
+                    SourcePathRelativizer::relativize(EtruscanConfig::knowledgePath()),
+                ])),
                 'strip' => ['CLAUDE.md' => self::MAP_GUIDANCE, 'AGENTS.md' => self::MAP_GUIDANCE],
                 'env' => ['ETRUSCAN_TOOLS' => 'false'],
             ],

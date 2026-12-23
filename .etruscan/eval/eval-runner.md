@@ -12,6 +12,8 @@ generated_by: etruscan
 
 ## References
 
+- [[etruscan-config]]
+- [[frontmatter-parser]]
 - [[git]]
 
 ## Referenced by

@@ -17,6 +17,7 @@ generated_by: etruscan
 - [[config-item-reader]]
 - [[etruscan-reject]]
 - [[etruscan-review]]
+- [[eval-plan-loader]]
 - [[inventory-index]]
 - [[knowledge-lens]]
 - [[node-graph-builder]]

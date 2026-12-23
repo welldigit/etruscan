@@ -52,12 +52,20 @@ final class EtruscanConfig
     }
 
     /**
-     * Absolute path to the knowledge folder: `knowledge/` at the app root
-     * unless configured — visible on purpose, because people read it too.
+     * Absolute path to the knowledge folder. A configured path is taken as
+     * written; left unset, KnowledgeLocation picks `.etruscan/knowledge/`, or
+     * the old `knowledge/` while the entries are still there.
      */
     public static function knowledgePath(): string
     {
-        return AbsolutePathResolver::resolve(self::string('knowledge_path', 'knowledge'));
+        return self::knowledgeIsConfigured()
+            ? AbsolutePathResolver::resolve(self::string('knowledge_path', KnowledgeLocation::DEFAULT))
+            : KnowledgeLocation::resolve();
+    }
+
+    public static function knowledgeIsConfigured(): bool
+    {
+        return self::string('knowledge_path', '') !== '';
     }
 
     /**

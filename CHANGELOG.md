@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`keep` for `etruscan:eval` arms**: folders inside a removed one whose files stay in the arm. Generated notes in them are removed all the same.
+
+### Changed
+
+- **Knowledge lives in `.etruscan/knowledge/` by default**, so everything Etruscan keeps in a project is in one folder. Nothing has to move on upgrade: with `knowledge_path` unset, a `knowledge/` folder at the app root that already holds entries stays in use, and `etruscan:check` prints the command that moves it. A published config or `ETRUSCAN_KNOWLEDGE` that names a folder is followed as before; set it to `knowledge` to stay at the root. When both folders hold entries, the new one is read and `etruscan:check` warns about those left behind.
+
+### Fixed
+
+- **The bare arm of `etruscan:eval` keeps knowledge that lives inside `.etruscan/`.** It removed the whole folder, so the comparison measured the map and the knowledge together.
+- **`etruscan:review` follows a knowledge file that was moved.** The commit that moved it was taken for the last check, which hid the code changes made before the move.
+- **Links in knowledge entries inside the vault are not checked as note links**, so `[[another-entry]]` is no longer reported as an unknown node.
+
 ## [1.7.0] - 2026-12-23
 
 Fixes from the second pilot of 1.6, on a production Laravel app with an existing map of about 570 annotated classes, and the gaps both pilots left in the concept: a review loop people will actually run, a way to measure whether the map helps agents, an index that stays useful at hundreds of landmarks, and evidence that does not rest on file names or on a single author's history.

@@ -19,6 +19,8 @@ alias was renamed or a node removed.
 - [[check-category]]
 - [[check-finding]]
 - [[check-severity]]
+- [[etruscan-config]]
+- [[frontmatter-parser]]
 
 ## Referenced by
 
