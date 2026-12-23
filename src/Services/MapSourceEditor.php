@@ -95,8 +95,10 @@ final readonly class MapSourceEditor
      */
     private function parse(string $contents): array
     {
-        return (new NodeTraverser(new NameResolver(null, ['replaceNodes' => false])))
-            ->traverse((new ParserFactory)->createForHostVersion()->parse($contents) ?? []);
+        $traverser = new NodeTraverser(new NameResolver(null, ['replaceNodes' => false]));
+        $parser = (new ParserFactory)->createForHostVersion();
+
+        return $traverser->traverse($parser->parse($contents) ?? []);
     }
 
     private function resolved(Name $name): string
