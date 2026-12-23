@@ -13,10 +13,6 @@ use WellDigit\Etruscan\Payloads\KnowledgeEntry;
  * neither. An unknown id fails the whole command before anything is
  * written, so a typo never leaves half a batch done.
  */
-#[\EtruscanNode('entry-selection')]
-#[\EtruscanLayer('utility')]
-#[\EtruscanContext('knowledge')]
-#[\EtruscanContext('cli')]
 final class EntrySelection
 {
     /**

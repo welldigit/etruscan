@@ -22,20 +22,33 @@ use WellDigit\Etruscan\Utilities\EtruscanConfig;
  * change shows in the diff, so the statement is reviewed like any other.
  * Takes several ids, or --drifted for every drifted entry once a person has
  * read them all (etruscan:review lists them with what changed).
+ * --unstamped makes no such statement: it records a starting point for
+ * links added since, and never moves a witness that is already there.
  */
 #[Description('Mark knowledge entries as checked against the current code by re-stamping their witnesses')]
 #[Signature('etruscan:verify
         {ids?* : The knowledge entry ids}
-        {--drifted : Verify every drifted entry}')]
-#[\EtruscanNode('etruscan-verify')]
-#[\EtruscanLayer('command')]
-#[\EtruscanContext('knowledge')]
-#[\EtruscanContext('cli')]
+        {--drifted : Verify every drifted entry}
+        {--unstamped : Only stamp links that have no witness yet; drifted ones stay drifted}')]
 final class EtruscanVerifyCommand extends Command
 {
     public function handle(KnowledgeBase $knowledgeBase, CodebaseScanner $codebaseScanner, KnowledgeStamper $knowledgeStamper): int
     {
         $scannedClasses = $codebaseScanner(EtruscanConfig::scannedFolders());
+
+        if ($this->option('unstamped')) {
+            if ($this->argument('ids') !== [] || $this->option('drifted')) {
+                $this->error('--unstamped covers every entry and takes no ids or other flags.');
+
+                return self::FAILURE;
+            }
+
+            $stamped = $knowledgeStamper->stampMissing($scannedClasses);
+            $this->info(sprintf('Stamped new links in %d entr%s.', $stamped, $stamped === 1 ? 'y' : 'ies'));
+
+            return self::SUCCESS;
+        }
+
         $resolver = ItemResolver::fromScan($scannedClasses);
 
         $selected = EntrySelection::select(
@@ -43,7 +56,11 @@ final class EtruscanVerifyCommand extends Command
             $knowledgeBase(),
             (array) $this->argument('ids'),
             (bool) $this->option('drifted'),
-            static fn (KnowledgeEntry $entry): bool => KnowledgeFreshness::assess($entry, $resolver)['drifted'] !== [],
+            static function (KnowledgeEntry $entry) use ($resolver): bool {
+                $assessment = KnowledgeFreshness::assess($entry, $resolver);
+
+                return $assessment['drifted'] !== [] || $assessment['gone'] !== [];
+            },
             'drifted',
         );
 

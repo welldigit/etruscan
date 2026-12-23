@@ -23,10 +23,6 @@ use WellDigit\Etruscan\Utilities\SourcePathRelativizer;
 #[Signature('etruscan:reject
         {ids* : The knowledge entry ids}
         {--force : Also delete entries a person wrote or approved}')]
-#[\EtruscanNode('etruscan-reject')]
-#[\EtruscanLayer('command')]
-#[\EtruscanContext('knowledge')]
-#[\EtruscanContext('cli')]
 final class EtruscanRejectCommand extends Command
 {
     public function handle(KnowledgeBase $knowledgeBase): int

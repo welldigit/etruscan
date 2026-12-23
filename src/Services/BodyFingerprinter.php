@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace WellDigit\Etruscan\Services;
 
 use PhpParser\Node;
+use PhpParser\Node\Attribute;
+use PhpParser\Node\AttributeGroup;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Name;
@@ -15,6 +17,7 @@ use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\CloningVisitor;
 use PhpParser\NodeVisitorAbstract;
 use PhpParser\PrettyPrinter\Standard;
+use WellDigit\Etruscan\Utilities\EtruscanAttribute;
 
 /**
  * What a strict witness hashes: the class as the parser sees it, not as it
@@ -27,10 +30,10 @@ use PhpParser\PrettyPrinter\Standard;
  * does every variable of a method that reaches variables by name —
  * compact(), extract(), get_defined_vars() or `$$name` — where a rename can
  * change behaviour.
+ *
+ * Etruscan's own attributes are left out: linking a class to a page says
+ * nothing about what the class does, so it must not drift that page.
  */
-#[\EtruscanNode('body-fingerprinter')]
-#[\EtruscanLayer('service')]
-#[\EtruscanContext('scan')]
 final class BodyFingerprinter
 {
     private const array NAME_SENSITIVE_FUNCTIONS = ['compact', 'extract', 'get_defined_vars'];
@@ -39,13 +42,16 @@ final class BodyFingerprinter
 
     private ?Standard $printer = null;
 
-    public function __invoke(ClassLike $class): string
+    /**
+     * @param  bool  $withEtruscanAttributes  Print them, as 1.7 did, to recognise a witness stamped then.
+     */
+    public function __invoke(ClassLike $class, bool $withEtruscanAttributes = false): string
     {
         $cloner = new NodeTraverser(new CloningVisitor);
         /** @var list<ClassLike> $cloned */
         $cloned = $cloner->traverse([$class]);
 
-        $normalizer = new NodeTraverser(new class(self::KEPT_VARIABLES, self::NAME_SENSITIVE_FUNCTIONS) extends NodeVisitorAbstract
+        $normalizer = new NodeTraverser(new class(self::KEPT_VARIABLES, self::NAME_SENSITIVE_FUNCTIONS, $withEtruscanAttributes) extends NodeVisitorAbstract
         {
             /** @var array<int, array<string, string>|null> One rename map per method being visited; null where names must stay. */
             private array $scopes = [];
@@ -57,11 +63,15 @@ final class BodyFingerprinter
              * @param  list<string>  $keptVariables
              * @param  list<string>  $nameSensitiveFunctions
              */
-            public function __construct(private readonly array $keptVariables, private readonly array $nameSensitiveFunctions) {}
+            public function __construct(private readonly array $keptVariables, private readonly array $nameSensitiveFunctions, private readonly bool $withEtruscanAttributes) {}
 
             public function enterNode(Node $node): null
             {
                 $node->setAttribute('comments', []);
+
+                if (! $this->withEtruscanAttributes && ($node instanceof ClassLike || $node instanceof ClassMethod)) {
+                    $node->attrGroups = $this->foreignAttributes($node->attrGroups);
+                }
 
                 if ($node instanceof ClassMethod) {
                     $kept = [];
@@ -103,6 +113,28 @@ final class BodyFingerprinter
                 }
 
                 return null;
+            }
+
+            /**
+             * @param  array<AttributeGroup>  $groups
+             * @return list<AttributeGroup>
+             */
+            private function foreignAttributes(array $groups): array
+            {
+                $kept = [];
+
+                foreach ($groups as $group) {
+                    $group->attrs = array_values(array_filter(
+                        $group->attrs,
+                        static fn (Attribute $attribute): bool => ! EtruscanAttribute::isEtruscan($attribute->name->toString()),
+                    ));
+
+                    if ($group->attrs !== []) {
+                        $kept[] = $group;
+                    }
+                }
+
+                return $kept;
             }
 
             private function readsNames(ClassMethod $method): bool

@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 namespace WellDigit\Etruscan\Utilities;
 
-#[\EtruscanNode('absolute-path-resolver')]
-#[\EtruscanLayer('utility')]
-#[\EtruscanContext('vault')]
-#[\EtruscanContext('scan')]
 final class AbsolutePathResolver
 {
     public static function resolve(string $path): string

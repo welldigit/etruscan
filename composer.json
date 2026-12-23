@@ -1,14 +1,14 @@
 {
     "name": "welldigit/etruscan",
-    "description": "Etruscan - Laravel package to project PHP-attribute-annotated classes into a vault of linked markdown notes: a graph-ready map of your codebase.",
+    "description": "Etruscan - versioned technical documentation for Laravel, kept in git, that tells you which pages a code change has made outdated.",
     "keywords": [
         "welldigit",
         "laravel",
         "markdown",
-        "architecture",
         "documentation",
-        "knowledge-graph",
-        "attributes"
+        "docs-as-code",
+        "specifications",
+        "architecture-decision-records"
     ],
     "type": "library",
     "homepage": "https://etruscan.dev",
@@ -34,14 +34,12 @@
         "php": "^8.4",
         "illuminate/console": "^13.0",
         "illuminate/support": "^13.0",
-        "laravel/mcp": "^0.9|^1.0",
         "nikic/php-parser": "^5.7",
         "spatie/laravel-package-tools": "^1.16",
         "symfony/finder": "^7.2|^8.0"
     },
     "require-dev": {
         "larastan/larastan": "^3.0",
-        "laravel/boost": "^2.10",
         "laravel/pint": "^1.20",
         "orchestra/testbench": "^11.0",
         "pestphp/pest": "^4.7",
@@ -68,14 +66,14 @@
         "pint:dry": "vendor/bin/pint --test",
         "rector:fix": "vendor/bin/rector process",
         "rector:dry": "vendor/bin/rector process --dry-run",
-        "vault": "ETRUSCAN_SCANNED_FOLDERS=\"$(pwd)/src\" vendor/bin/testbench etruscan:generate --vault=\"$(pwd)/.etruscan\" --group-by=context",
-        "vault:graph": "ETRUSCAN_SCANNED_FOLDERS=\"$(pwd)/src\" ETRUSCAN_VAULT=\"$(pwd)/.etruscan\" vendor/bin/testbench etruscan:graph",
         "check": [
             "@rector:dry",
             "@pint:dry",
             "@phpstan",
-            "@test"
-        ]
+            "@test",
+            "@docs"
+        ],
+        "docs": "ETRUSCAN_SCANNED_FOLDERS=\"$(pwd)/src\" ETRUSCAN_KNOWLEDGE=\"$(pwd)/.etruscan/knowledge\" ETRUSCAN_TESTS=\"$(pwd)/tests\" vendor/bin/testbench etruscan:check"
     },
     "extra": {
         "laravel": {

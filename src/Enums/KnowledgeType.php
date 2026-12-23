@@ -8,11 +8,11 @@ namespace WellDigit\Etruscan\Enums;
  * What a knowledge entry records. Each answers a different question about
  * the code, and none of them can be derived from it.
  */
-#[\EtruscanNode('knowledge-type')]
-#[\EtruscanLayer('enum')]
-#[\EtruscanContext('knowledge')]
 enum KnowledgeType: string
 {
+    /** How one part of the system works: a domain, a flow, an operation. */
+    case Page = 'page';
+
     /** What the system must do. */
     case Spec = 'spec';
 
@@ -22,7 +22,7 @@ enum KnowledgeType: string
     /** How to do something, or a trap to avoid — usually learned during a task. */
     case Finding = 'finding';
 
-    /** What one landmark is for. */
+    /** What is worth knowing about one class and too long for a comment in it. */
     case Note = 'note';
 
     /** What is forbidden or required, checked by etruscan:check. */

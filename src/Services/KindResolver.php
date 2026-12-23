@@ -22,12 +22,7 @@ use Illuminate\Notifications\Notification;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\View\Component as ViewComponent;
-use Laravel\Mcp\Server;
-use Laravel\Mcp\Server\Prompt;
-use Laravel\Mcp\Server\Resource;
-use Laravel\Mcp\Server\Tool;
 use WellDigit\Etruscan\Payloads\ScannedClass;
-use WellDigit\Etruscan\Utilities\FqcnPattern;
 
 /**
  * Says what each scanned class is in its framework — model, controller, job —
@@ -37,13 +32,9 @@ use WellDigit\Etruscan\Utilities\FqcnPattern;
  * Ancestry is followed through scanned classes, so an app's own abstract
  * base controller still leads to the framework's, and on through vendor
  * classes, whose source files are parsed (not loaded), so App\Models\User
- * reaches Model through Illuminate\Foundation\Auth\User. A manifest's
- * `kinds` map is consulted first, so a project can teach it base classes of
- * its own, or whole namespaces with a class glob such as `**\Queries\*`.
+ * reaches Model through Illuminate\Foundation\Auth\User. Rules select classes
+ * by the kind this gives them.
  */
-#[\EtruscanNode('kind-resolver')]
-#[\EtruscanLayer('service')]
-#[\EtruscanContext('inventory')]
 final readonly class KindResolver
 {
     /**
@@ -73,10 +64,10 @@ final readonly class KindResolver
         EventDispatchable::class => 'event',
         BusDispatchable::class => 'job',
         'Spatie\LaravelData\Data' => 'data',
-        Tool::class => 'mcp-tool',
-        Resource::class => 'mcp-resource',
-        Prompt::class => 'mcp-prompt',
-        Server::class => 'mcp-server',
+        'Laravel\Mcp\Server\Tool' => 'mcp-tool',
+        'Laravel\Mcp\Server\Resource' => 'mcp-resource',
+        'Laravel\Mcp\Server\Prompt' => 'mcp-prompt',
+        'Laravel\Mcp\Server' => 'mcp-server',
         'Laravel\Ai\Contracts\Agent' => 'ai-agent',
         'Throwable' => 'exception',
         'Exception' => 'exception',
@@ -105,10 +96,9 @@ final readonly class KindResolver
 
     /**
      * @param  list<ScannedClass>  $scannedClasses
-     * @param  array<string, string>  $extraTypes  Manifest `kinds`: type FQCN, or a class glob containing `*`, => kind; checked before the defaults.
      * @return array<string, string> Lower-cased FQCN => kind.
      */
-    public function __invoke(array $scannedClasses, array $extraTypes = []): array
+    public function __invoke(array $scannedClasses): array
     {
         $byFqcn = [];
 
@@ -116,30 +106,11 @@ final readonly class KindResolver
             $byFqcn[strtolower($scannedClass->fqcn)] = $scannedClass;
         }
 
-        $types = [];
-        $patterns = [];
-
-        foreach ($extraTypes as $type => $kind) {
-            if (str_contains($type, '*')) {
-                $patterns[$type] = $kind;
-
-                continue;
-            }
-
-            $types[strtolower(ltrim($type, '\\'))] = $kind;
-        }
-
-        // The most specific glob decides, as manifest rules do.
-        uksort($patterns, static fn (string $first, string $second): int => FqcnPattern::specificity($second) <=> FqcnPattern::specificity($first));
-
-        foreach (self::FRAMEWORK_TYPES as $type => $kind) {
-            $types[strtolower($type)] ??= $kind;
-        }
-
+        $types = array_change_key_case(self::FRAMEWORK_TYPES);
         $kinds = [];
 
         foreach ($scannedClasses as $scannedClass) {
-            $kinds[strtolower($scannedClass->fqcn)] = $this->resolve($scannedClass, $byFqcn, $types, $patterns);
+            $kinds[strtolower($scannedClass->fqcn)] = $this->resolve($scannedClass, $byFqcn, $types);
         }
 
         return $kinds;
@@ -148,18 +119,11 @@ final readonly class KindResolver
     /**
      * @param  array<string, ScannedClass>  $byFqcn
      * @param  array<string, string>  $types
-     * @param  array<string, string>  $patterns  Manifest class globs => kind, most specific first.
      */
-    private function resolve(ScannedClass $scannedClass, array $byFqcn, array $types, array $patterns): string
+    private function resolve(ScannedClass $scannedClass, array $byFqcn, array $types): string
     {
         if ($scannedClass->declaration !== 'class') {
             return $scannedClass->declaration;
-        }
-
-        foreach ($patterns as $pattern => $kind) {
-            if (FqcnPattern::matches($pattern, $scannedClass->fqcn)) {
-                return $kind;
-            }
         }
 
         $lineage = $this->lineage($scannedClass, $byFqcn);

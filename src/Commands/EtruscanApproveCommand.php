@@ -28,10 +28,6 @@ use WellDigit\Etruscan\Utilities\EtruscanConfig;
         {ids?* : The knowledge entry ids}
         {--all : Approve every agent-proposed entry}
         {--verify : Also re-stamp the witnesses: the words were checked against the current code}')]
-#[\EtruscanNode('etruscan-approve')]
-#[\EtruscanLayer('command')]
-#[\EtruscanContext('knowledge')]
-#[\EtruscanContext('cli')]
 final class EtruscanApproveCommand extends Command
 {
     public function handle(KnowledgeBase $knowledgeBase, KnowledgeWriter $knowledgeWriter, CodebaseScanner $codebaseScanner, KnowledgeStamper $knowledgeStamper): int

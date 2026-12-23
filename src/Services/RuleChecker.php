@@ -16,10 +16,6 @@ use WellDigit\Etruscan\Payloads\ScannedClass;
  * violation already in the baseline is counted, not reported; a baseline
  * entry that no longer occurs is reported once, so the baseline only shrinks.
  */
-#[\EtruscanNode('rule-checker')]
-#[\EtruscanLayer('service')]
-#[\EtruscanContext('check')]
-#[\EtruscanContext('knowledge')]
 final class RuleChecker
 {
     /** @var list<string> Every violation found by the last run, baselined or not. */
@@ -54,7 +50,7 @@ final class RuleChecker
 
             if ($rule === null) {
                 $findings[] = new CheckFinding(CheckCategory::Rule, CheckSeverity::Error, sprintf(
-                    'Rule [%s] needs a from and a forbid selector, each a map such as { kind: controller } or { class: App\Legacy\** }.',
+                    'Rule [%s] needs a from and a forbid selector (unless is optional), each a map with only kind and class as keys, such as { kind: controller } or { class: App\Legacy\** }.',
                     $entry->id,
                 ));
 
@@ -82,14 +78,14 @@ final class RuleChecker
 
         foreach ($rules as $rule) {
             foreach ($scannedClasses as $source) {
-                if (! $rule->governs($source->fqcn, $source->kind, $source->axes)) {
+                if (! $rule->governs($source->fqcn, $source->kind)) {
                     continue;
                 }
 
                 foreach ($source->references as $reference) {
                     $target = $byFqcn[strtolower(ltrim($reference, '\\'))] ?? null;
 
-                    if ($target === null || $target->fqcn === $source->fqcn || ! $rule->forbids($target->fqcn, $target->kind, $target->axes)) {
+                    if ($target === null || $target->fqcn === $source->fqcn || ! $rule->forbids($target->fqcn, $target->kind)) {
                         continue;
                     }
 
@@ -146,7 +142,7 @@ final class RuleChecker
         $findings = [];
 
         foreach (['from' => $rule->from, 'forbid' => $rule->forbid] as $side => $selector) {
-            $matched = array_any($scannedClasses, static fn (ScannedClass $class): bool => RuleSelector::matches($selector, $class->fqcn, $class->kind, $class->axes));
+            $matched = array_any($scannedClasses, static fn (ScannedClass $class): bool => RuleSelector::matches($selector, $class->fqcn, $class->kind));
 
             if (! $matched) {
                 $findings[] = new CheckFinding(CheckCategory::Rule, CheckSeverity::Warning, sprintf(

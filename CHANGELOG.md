@@ -7,19 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The codebase map is gone, and Etruscan does one thing: it keeps technical documentation in git and tells you which pages a code change has made outdated. This is a breaking release (2.0). `php artisan etruscan:upgrade` moves a 1.x project over; the README lists the steps.
+
 ### Added
 
-- **`keep` for `etruscan:eval` arms**: folders inside a removed one whose files stay in the arm. Generated notes in them are removed all the same.
+- **`etruscan:upgrade`** takes the map out of a 1.x project and keeps what people wrote. A note's description becomes the comment above its class, anything else written in the note becomes a `note` entry, aliases in knowledge entries become class names, and only then are the map attributes and generated notes removed. Entries that were outdated stay outdated. `--dry-run` reports without writing, and `etruscan:check` points at the command while map attributes or notes are left.
+- **The `page` type**: how one part of the system works.
+- **`etruscan:verify --unstamped`** stamps links that have no witness yet and leaves outdated entries outdated.
+- **A class that is deleted or renamed flags the pages it was linked to by its attribute.** Entries whose code is gone also always show in `etruscan:review --changed`; before, the pull request that deleted a class did not list the page about it.
 
 ### Changed
 
-- **Knowledge lives in `.etruscan/knowledge/` by default**, so everything Etruscan keeps in a project is in one folder. Nothing has to move on upgrade: with `knowledge_path` unset, a `knowledge/` folder at the app root that already holds entries stays in use, and `etruscan:check` prints the command that moves it. A published config or `ETRUSCAN_KNOWLEDGE` that names a folder is followed as before; set it to `knowledge` to stay at the root. When both folders hold entries, the new one is read and `etruscan:check` warns about those left behind.
+- **`#[\EtruscanSpec('id')]` is a full link.** It takes the id of any entry, not only of a spec, and the class it is on is witnessed like one in the `about` list, so changing the class flags the page. Until now it only counted for spec coverage. The attribute itself never drifts a strict entry.
+- **`etruscan:new` stamps the code it is given** at once, and warns about a reference it cannot find.
+- **Rules select by `class` and `kind` only.** A selector with any other key, or a malformed `unless`, is an error.
+- **`rules-baseline.json` lives in the knowledge folder.** The upgrade moves it.
+- **Knowledge lives in `.etruscan/knowledge/` by default.** With `knowledge_path` unset, a `knowledge/` folder at the app root that already holds entries stays in use, and `etruscan:check` prints the command that moves it. A published config or `ETRUSCAN_KNOWLEDGE` that names a folder is followed as before. When both folders hold entries, the new one is read and `etruscan:check` warns about those left behind.
+- **One skill, one short guideline.** `etruscan-knowledge` and the Boost guideline cover reading and writing pages.
+
+### Removed
+
+- Landmarks, axes and their attributes (`EtruscanNode`, `EtruscanLayer`, `EtruscanDomain`, `EtruscanContext`, `EtruscanSlice`, `EtruscanAxis`), the generated notes, `map.md` and the `etruscan.php` manifest.
+- The commands `etruscan:generate`, `etruscan:export`, `etruscan:graph`, `etruscan:hotspots`, `etruscan:usage`, `etruscan:eval` and `etruscan:mcp`, and `etruscan:check --fresh`.
+- The MCP server and its tools, with the `laravel/mcp` dependency. Agents read the pages as files; `etruscan:new finding "…" --agent` replaces `record-finding`.
+- The skills `etruscan-annotate` and `etruscan-navigate`.
+- Every config key except `scanned_folders`, `knowledge_path` and `tests_path`.
 
 ### Fixed
 
-- **The bare arm of `etruscan:eval` keeps knowledge that lives inside `.etruscan/`.** It removed the whole folder, so the comparison measured the map and the knowledge together.
 - **`etruscan:review` follows a knowledge file that was moved.** The commit that moved it was taken for the last check, which hid the code changes made before the move.
-- **Links in knowledge entries inside the vault are not checked as note links**, so `[[another-entry]]` is no longer reported as an unknown node.
 
 ## [1.7.0] - 2026-12-23
 

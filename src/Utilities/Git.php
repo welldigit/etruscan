@@ -10,9 +10,6 @@ namespace WellDigit\Etruscan\Utilities;
  * caller treats git as optional evidence: no answer means "say so", never
  * an error.
  */
-#[\EtruscanNode('git')]
-#[\EtruscanLayer('utility')]
-#[\EtruscanContext('evidence')]
 final class Git
 {
     /**

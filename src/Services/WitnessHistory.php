@@ -15,10 +15,6 @@ use WellDigit\Etruscan\Utilities\Git;
  *
  * @phpstan-type Change array{since: string|null, base: string, commits: list<string>, added: int, removed: int, diff: string}
  */
-#[\EtruscanNode('witness-history')]
-#[\EtruscanLayer('service')]
-#[\EtruscanContext('knowledge')]
-#[\EtruscanContext('evidence')]
 final readonly class WitnessHistory
 {
     /** Commits listed per class. */

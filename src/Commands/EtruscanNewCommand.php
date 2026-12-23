@@ -10,30 +10,30 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use WellDigit\Etruscan\Enums\KnowledgeType;
+use WellDigit\Etruscan\Services\CodebaseScanner;
+use WellDigit\Etruscan\Services\ItemResolver;
 use WellDigit\Etruscan\Services\KnowledgeBase;
+use WellDigit\Etruscan\Services\KnowledgeStamper;
 use WellDigit\Etruscan\Utilities\EtruscanConfig;
 
 /**
  * Scaffolds one knowledge entry, so starting a spec or a decision is a
- * single command rather than remembering the frontmatter.
+ * single command rather than remembering the frontmatter. The code it is
+ * about is stamped as it is now, the moment the words are written.
  */
-#[Description('Create a knowledge entry (spec, decision, finding, note, rule or term) bound to inventory items')]
+#[Description('Create a page or another knowledge entry, linked to the code it is about')]
 #[Signature('etruscan:new
-        {type : spec, decision, finding, note, rule or term}
+        {type : page, spec, decision, finding, note, rule or term}
         {title : One line saying what the entry is about}
         {--id= : The permanent id; defaults to a slug of the title}
-        {--about=* : An item the entry is about: alias, class:FQCN, FQCN, short class name or config:file.key (repeatable)}
+        {--about=* : Code the entry is about: an FQCN, a unique short class name or config:file.key (repeatable)}
         {--agent : Mark the entry as agent-proposed until a person approves it}
         {--from= : For a rule: the classes it governs, e.g. "kind: controller"}
         {--forbid= : For a rule: what they must not reference, e.g. "kind: model"}
-        {--unless= : For a rule: exceptions, e.g. "domain: admin"}')]
-#[\EtruscanNode('etruscan-new')]
-#[\EtruscanLayer('command')]
-#[\EtruscanContext('knowledge')]
-#[\EtruscanContext('cli')]
+        {--unless= : For a rule: exceptions, e.g. "class: App\\Admin\\**"}')]
 final class EtruscanNewCommand extends Command
 {
-    public function handle(KnowledgeBase $knowledgeBase): int
+    public function handle(KnowledgeBase $knowledgeBase, CodebaseScanner $codebaseScanner, KnowledgeStamper $knowledgeStamper): int
     {
         $type = KnowledgeType::tryFrom($this->argument('type'));
 
@@ -98,7 +98,20 @@ final class EtruscanNewCommand extends Command
         File::put($path, implode("\n", $lines));
 
         $this->info('Created '.$path);
-        $this->line('  Write the entry, then run php artisan etruscan:generate to stamp its witnesses.');
+
+        if ($about !== []) {
+            $scannedClasses = $codebaseScanner(EtruscanConfig::scannedFolders());
+            $resolver = ItemResolver::fromScan($scannedClasses);
+            $knowledgeStamper->verify($knowledgeBase()[$id], $scannedClasses);
+
+            foreach ($about as $reference) {
+                if ($resolver->resolve($reference) === null) {
+                    $this->warn(sprintf('  [%s] names no scanned class and no config key; fix it in the about list, then run php artisan etruscan:verify %s.', $reference, $id));
+                }
+            }
+        }
+
+        $this->line(sprintf('  Now write it. To link more code, add it to the about list or put #[\EtruscanSpec(\'%s\')] on the class, then run php artisan etruscan:verify %s.', $id, $id));
 
         return self::SUCCESS;
     }
@@ -119,7 +132,7 @@ final class EtruscanNewCommand extends Command
 
         $lines = [];
 
-        foreach (['from' => 'kind: controller', 'forbid' => 'kind: model', 'unless' => 'domain: admin'] as $key => $example) {
+        foreach (['from' => 'kind: controller', 'forbid' => 'kind: model', 'unless' => 'class: App\Admin\**'] as $key => $example) {
             $value = $this->option($key);
             $selector = is_string($value) ? trim($value, " \t{}") : '';
 
@@ -134,10 +147,11 @@ final class EtruscanNewCommand extends Command
     private function prompt(KnowledgeType $type): string
     {
         return match ($type) {
+            KnowledgeType::Page => 'How this part of the system works, for someone who joins tomorrow. Say what the code cannot: the parts, how they fit together, and why.',
             KnowledgeType::Spec => 'What the system must do, in plain sentences. Add an "## Acceptance" list for the cases that prove it.',
             KnowledgeType::Decision => 'What was decided, the alternatives considered, and why this one won.',
             KnowledgeType::Finding => 'What to do (or avoid) and why, in a few lines a future reader can act on.',
-            KnowledgeType::Note => 'What this class is for, in one or two sentences.',
+            KnowledgeType::Note => 'What to know about this class that is too long for a comment in it.',
             KnowledgeType::Rule => 'Why this rule exists. The constraint itself goes in the frontmatter: from, forbid, unless.',
             KnowledgeType::Term => 'What the word means in this business, and which code it maps to.',
         };

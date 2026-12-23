@@ -80,11 +80,8 @@ beforeEach(function () {
     reviewSource($this->sourcePath);
 
     config()->set('etruscan.scanned_folders', [$this->sourcePath]);
-    config()->set('etruscan.vault_path', $this->root.'/.etruscan');
-    config()->set('etruscan.manifest_path', $this->root.'/missing-etruscan.php');
     config()->set('etruscan.knowledge_path', $this->knowledgePath);
     config()->set('etruscan.tests_path', $this->root.'/tests');
-    config()->set('etruscan.vocabulary', []);
 });
 
 afterEach(function () {
@@ -111,7 +108,7 @@ test('the queue lists broken, then drifted, then unapproved entries, and leaves 
     $this->artisan('etruscan:review')
         ->expectsOutputToContain('Knowledge waiting for a person: 3 entries (1 unapproved, 1 drifted, 1 broken).')
         ->expectsOutputToContain('[gone] spec · Title of gone — broken')
-        ->expectsOutputToContain('Fixture\Review\Vanished names nothing in the inventory or the config files')
+        ->expectsOutputToContain('Fixture\Review\Vanished names no scanned class and no config key')
         ->expectsOutputToContain('drafted by an agent; nobody has approved the words yet')
         ->assertSuccessful();
 });
@@ -127,7 +124,7 @@ test('an unapproved entry whose code also moved asks for approve --verify, and u
     expect($items[0]->reasons)->toBe([ReviewItem::UNAPPROVED, ReviewItem::DRIFTED])
         ->and($items[0]->suggestion())->toBe('php artisan etruscan:approve draft --verify, or etruscan:reject draft')
         ->and($items[1]->reasons)->toBe([ReviewItem::UNSTAMPED])
-        ->and($items[1]->suggestion())->toBe('php artisan etruscan:generate');
+        ->and($items[1]->suggestion())->toBe('php artisan etruscan:verify fresh');
 
     $this->artisan('etruscan:review')
         ->expectsOutputToContain('Fixture\Review\Ledger has no witness yet')
@@ -161,7 +158,7 @@ test('markdown, GitHub annotations and JSON carry the same queue for CI', functi
     expect(Artisan::call('etruscan:review', ['--format' => 'github']))->toBe(0);
     expect(Artisan::output())
         ->toContain('::error file=')
-        ->toContain('title=Knowledge [gone] broken::Missing names nothing')
+        ->toContain('title=Knowledge [gone] broken::Missing names no scanned class')
         ->toContain('::warning file=');
 
     expect(Artisan::call('etruscan:review', ['--format' => 'json']))->toBe(0);

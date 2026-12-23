@@ -22,7 +22,7 @@ afterEach(function () {
 test('a config reference resolves to a key, a list index or the whole file', function () {
     $days = ConfigItemReader::item('config:billing.trial.days');
 
-    expect($days)->toMatchArray(['id' => 'config:billing.trial.days', 'kind' => 'config', 'alias' => null])
+    expect($days)->toMatchArray(['id' => 'config:billing.trial.days', 'source' => $this->configPath.'/billing.php'])
         ->and($days['surface'] ?? null)->toBe($days['body'] ?? null)
         ->and(ConfigItemReader::item('config:billing.tiers.1'))->not->toBeNull()
         ->and(ConfigItemReader::item('CONFIG:billing'))->not->toBeNull()

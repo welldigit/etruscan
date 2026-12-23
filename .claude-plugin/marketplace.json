@@ -8,7 +8,7 @@
     {
       "name": "etruscan",
       "source": "./plugin",
-      "description": "Read a Laravel codebase through its Etruscan map."
+      "description": "Technical documentation for Laravel, kept in git and linked to the code it describes, so it says when it is outdated."
     }
   ]
 }

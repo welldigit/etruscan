@@ -37,11 +37,8 @@ use WellDigit\Etruscan\Attributes\EtruscanSpec;
 use WellDigit\Etruscan\Payloads\ReferenceEvidence;
 
 /**
- * @phpstan-type ClassFact array{fqcn: string, declaration: string, start: int, end: int, surface: list<string>, members: list<string>, specs: list<string>, fingerprint: string, extends: string|null, attributes: list<array{fqcn: string, args: list<string>}>, evidence: list<ReferenceEvidence>}
+ * @phpstan-type ClassFact array{fqcn: string, declaration: string, start: int, end: int, surface: list<string>, members: list<string>, specs: list<string>, fingerprint: string, legacy_fingerprint: string, extends: string|null, evidence: list<ReferenceEvidence>}
  */
-#[\EtruscanNode('class-fact-visitor')]
-#[\EtruscanLayer('visitor')]
-#[\EtruscanContext('scan')]
 final class ClassFactVisitor extends NodeVisitorAbstract
 {
     /**
@@ -110,7 +107,11 @@ final class ClassFactVisitor extends NodeVisitorAbstract
             $index = array_pop($this->classStack);
 
             if ($index !== null) {
-                $this->classes[$index]['fingerprint'] = ($this->bodyFingerprinter ??= new BodyFingerprinter)($node);
+                $this->bodyFingerprinter ??= new BodyFingerprinter;
+                $fact = $this->classes[$index];
+                $fact['fingerprint'] = ($this->bodyFingerprinter)($node);
+                $fact['legacy_fingerprint'] = ($this->bodyFingerprinter)($node, withEtruscanAttributes: true);
+                $this->classes[$index] = $fact;
             }
         }
 
@@ -153,17 +154,6 @@ final class ClassFactVisitor extends NodeVisitorAbstract
 
         $fqcn = $node->namespacedName?->toString() ?? $node->name->toString();
 
-        $attributes = [];
-
-        foreach ($node->attrGroups as $group) {
-            foreach ($group->attrs as $attribute) {
-                $attributes[] = [
-                    'fqcn' => $this->resolveName($attribute->name),
-                    'args' => $this->extractStringArgs($attribute),
-                ];
-            }
-        }
-
         $this->classes[] = [
             'fqcn' => $fqcn,
             'start' => $node->getStartFilePos(),
@@ -172,6 +162,7 @@ final class ClassFactVisitor extends NodeVisitorAbstract
             'members' => [],
             'specs' => $this->specIds($node->attrGroups),
             'fingerprint' => '',
+            'legacy_fingerprint' => '',
             'declaration' => match (true) {
                 $node instanceof Interface_ => 'interface',
                 $node instanceof Trait_ => 'trait',
@@ -181,7 +172,6 @@ final class ClassFactVisitor extends NodeVisitorAbstract
             'extends' => $node instanceof Class_ && $node->extends instanceof Name
                 ? $this->resolveName($node->extends)
                 : null,
-            'attributes' => $attributes,
             'evidence' => [],
         ];
     }
@@ -283,7 +273,7 @@ final class ClassFactVisitor extends NodeVisitorAbstract
     }
 
     /**
-     * The spec ids named by #[\EtruscanSpec] (or its namespaced twin) in
+     * The entry ids named by #[\EtruscanSpec] (or its namespaced twin) in
      * these attribute groups.
      *
      * @param  array<AttributeGroup>  $attrGroups

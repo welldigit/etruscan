@@ -8,10 +8,6 @@ namespace WellDigit\Etruscan\Utilities;
  * App-relative source paths, so committed and shared files never carry the
  * absolute layout of one developer's machine.
  */
-#[\EtruscanNode('source-path-relativizer')]
-#[\EtruscanLayer('utility')]
-#[\EtruscanContext('projection')]
-#[\EtruscanContext('inventory')]
 final class SourcePathRelativizer
 {
     public static function relativize(string $sourcePath): string

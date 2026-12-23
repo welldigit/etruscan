@@ -14,9 +14,6 @@ use WellDigit\Etruscan\Services\FrontmatterParser;
  * was the default through 1.7, for as long as the entries are still there.
  * An upgrade must never make a team's words disappear.
  */
-#[\EtruscanNode('knowledge-location')]
-#[\EtruscanLayer('utility')]
-#[\EtruscanContext('knowledge')]
 final class KnowledgeLocation
 {
     public const string DEFAULT = '.etruscan/knowledge';
@@ -26,8 +23,7 @@ final class KnowledgeLocation
 
     /**
      * The folder in use. The default folder may exist without holding any
-     * entry, as the notes of a map grouped by an axis with a value
-     * `knowledge` land there too, so entries decide and not the folder.
+     * entry, as the notes of a 1.x map could land there too, so entries decide and not the folder.
      */
     public static function resolve(): string
     {
@@ -56,7 +52,7 @@ final class KnowledgeLocation
             $type = $frontmatter['type'] ?? null;
 
             if (is_string($id) && $id !== '' && is_string($type) && KnowledgeType::tryFrom($type) !== null
-                && ! array_key_exists(EtruscanConfig::markerKey(), $frontmatter)) {
+                && ! array_key_exists(LegacyMap::markerKey(), $frontmatter)) {
                 return true;
             }
         }

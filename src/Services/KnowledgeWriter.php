@@ -7,13 +7,11 @@ namespace WellDigit\Etruscan\Services;
 use Illuminate\Support\Facades\File;
 
 /**
- * The only writes Etruscan makes to a knowledge file: the witness block and,
- * on approval, the provenance line. Every other byte — the body, the other
+ * The only writes Etruscan makes to a knowledge file: the witness block, on
+ * approval the provenance line, and once, on the upgrade from 1.x, the
+ * `about` list. Every other byte — the body, the other
  * keys, their order and comments — stays exactly as the person wrote it.
  */
-#[\EtruscanNode('knowledge-writer')]
-#[\EtruscanLayer('service')]
-#[\EtruscanContext('knowledge')]
 final readonly class KnowledgeWriter
 {
     /**
@@ -33,6 +31,21 @@ final readonly class KnowledgeWriter
             $kept = $this->withoutKey($lines, 'witness');
 
             return $block === ['witness:'] ? $kept : [...$kept, ...$block];
+        });
+    }
+
+    /**
+     * @param  list<string>  $about
+     */
+    public function writeAbout(string $path, array $about): void
+    {
+        $this->rewrite($path, function (array $lines) use ($about): array {
+            $position = array_find_key($lines, static fn (string $line): bool => str_starts_with($line, 'about:')) ?? count($lines);
+            $kept = $this->withoutKey($lines, 'about');
+
+            array_splice($kept, $position, 0, ['about:', ...array_map(static fn (string $reference): string => '  - '.$reference, $about)]);
+
+            return $kept;
         });
     }
 
