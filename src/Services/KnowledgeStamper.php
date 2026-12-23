@@ -8,13 +8,10 @@ use WellDigit\Etruscan\Payloads\KnowledgeEntry;
 use WellDigit\Etruscan\Payloads\ScannedClass;
 
 /**
- * Writes witnesses. Generation only fills in the missing ones — an existing
- * witness is a person's statement that the words matched the code at that
+ * Writes witnesses. `verify --unstamped` only fills in the missing ones —
+ * an existing witness is a person's statement that the words matched the code at that
  * point, and only etruscan:verify, run by that person, may move it.
  */
-#[\EtruscanNode('knowledge-stamper')]
-#[\EtruscanLayer('service')]
-#[\EtruscanContext('knowledge')]
 final readonly class KnowledgeStamper
 {
     public function __construct(private KnowledgeBase $knowledgeBase, private KnowledgeWriter $knowledgeWriter) {}
@@ -35,7 +32,7 @@ final readonly class KnowledgeStamper
         foreach (($this->knowledgeBase)() as $entry) {
             $witness = $entry->witness;
 
-            foreach ($entry->about as $reference) {
+            foreach ($resolver->links($entry) as $reference) {
                 $hash = $resolver->hash($reference, $entry->strict);
 
                 if ($hash !== null && (! isset($witness[$reference]) || $resolver->restampable($reference, $entry->strict, $witness[$reference]))) {
@@ -64,7 +61,7 @@ final readonly class KnowledgeStamper
         $resolver = ItemResolver::fromScan($scannedClasses);
         $witness = [];
 
-        foreach ($entry->about as $reference) {
+        foreach ($resolver->links($entry) as $reference) {
             $hash = $resolver->hash($reference, $entry->strict);
 
             if ($hash !== null) {

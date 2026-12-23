@@ -10,19 +10,16 @@ use WellDigit\Etruscan\Enums\KnowledgeType;
 use WellDigit\Etruscan\Payloads\CheckFinding;
 use WellDigit\Etruscan\Payloads\KnowledgeEntry;
 use WellDigit\Etruscan\Payloads\ScannedClass;
+use WellDigit\Etruscan\Utilities\EtruscanAttribute;
 use WellDigit\Etruscan\Utilities\EtruscanConfig;
 use WellDigit\Etruscan\Utilities\KnowledgeLocation;
 
 /**
  * Audits the knowledge folder against a fresh scan: malformed entries and
  * references to code that no longer exists are errors; words whose code
- * changed since a person checked them, and items not yet witnessed, are
+ * changed since a person checked them, and links not yet witnessed, are
  * warnings.
  */
-#[\EtruscanNode('knowledge-checker')]
-#[\EtruscanLayer('service')]
-#[\EtruscanContext('check')]
-#[\EtruscanContext('knowledge')]
 final readonly class KnowledgeChecker
 {
     public function __construct(private KnowledgeBase $knowledgeBase, private SpecTestIndex $specTestIndex) {}
@@ -60,7 +57,7 @@ final readonly class KnowledgeChecker
                 $findings[] = new CheckFinding(CheckCategory::Knowledge, CheckSeverity::Error, sprintf(
                     str_starts_with(strtolower($reference), ConfigItemReader::PREFIX)
                         ? 'Knowledge [%s] is about [%s], which names no key in the config files. Was it renamed or moved? Fix the reference in %s.'
-                        : 'Knowledge [%s] is about [%s], which is not in the inventory. Was it renamed or moved? Fix the reference in %s.',
+                        : 'Knowledge [%s] is about [%s], which names no scanned class. Was it renamed or moved? Fix the reference in %s.',
                     $entry->id,
                     $reference,
                     $entry->path,
@@ -76,51 +73,85 @@ final readonly class KnowledgeChecker
                 ));
             }
 
+            if ($assessment['gone'] !== []) {
+                $findings[] = new CheckFinding(CheckCategory::Knowledge, CheckSeverity::Warning, sprintf(
+                    'Knowledge [%s] has drifted: %s is gone, renamed or deleted since a person last checked it. Review the words, then run php artisan etruscan:verify %s.',
+                    $entry->id,
+                    implode(', ', $assessment['gone']),
+                    $entry->id,
+                ));
+            }
+
             if ($assessment['unstamped'] !== []) {
                 $findings[] = new CheckFinding(CheckCategory::Knowledge, CheckSeverity::Warning, sprintf(
-                    'Knowledge [%s] has no witness yet for %s; run php artisan etruscan:generate to stamp it.',
+                    'Knowledge [%s] has no witness yet for %s; run php artisan etruscan:verify %s once the words are right.',
                     $entry->id,
                     implode(', ', $assessment['unstamped']),
+                    $entry->id,
                 ));
             }
         }
 
-        return [...$findings, ...$this->specCoverage($entries, $scannedClasses, $resolver)];
+        return [...$findings, ...$this->attributes($entries, $scannedClasses, $resolver), ...$this->specCoverage($entries, $resolver)];
     }
 
     /**
-     * A spec is covered when code is bound to it — through its `about` list
-     * or a #[\EtruscanSpec] on a class or method — and a test is tagged
-     * with its id. Gaps are warnings: they say where to look, not that the
-     * code is wrong. A #[\EtruscanSpec] naming no spec is a warning too.
+     * A #[\EtruscanSpec] that links nothing: its id names no entry, or the
+     * attribute itself was written without the leading backslash or an
+     * import, so PHP resolved it inside the class's own namespace.
      *
      * @param  array<string, KnowledgeEntry>  $entries
      * @param  list<ScannedClass>  $scannedClasses
      * @return list<CheckFinding>
      */
-    private function specCoverage(array $entries, array $scannedClasses, ItemResolver $resolver): array
+    private function attributes(array $entries, array $scannedClasses, ItemResolver $resolver): array
     {
         $findings = [];
-        $declared = [];
 
-        foreach ($scannedClasses as $scannedClass) {
-            foreach ($scannedClass->specs as $specId) {
-                $declared[$specId][] = $scannedClass->fqcn;
+        foreach ($resolver->declared() as $entryId => $fqcns) {
+            if (! isset($entries[$entryId])) {
+                $findings[] = new CheckFinding(CheckCategory::Knowledge, CheckSeverity::Warning, sprintf(
+                    '%s declares #[\\EtruscanSpec(\'%s\')], but no entry with that id is in the knowledge folder.',
+                    implode(', ', $fqcns),
+                    $entryId,
+                ));
             }
         }
 
-        $testGroups = $entries === [] ? [] : ($this->specTestIndex)();
-
-        foreach ($entries as $entry) {
-            if ($entry->type !== KnowledgeType::Spec || $entry->status !== 'active') {
-                continue;
+        foreach ($scannedClasses as $scannedClass) {
+            foreach ($scannedClass->evidence as $evidence) {
+                if ($evidence->kind === 'attribute' && EtruscanAttribute::isUnresolvedLink($evidence->target)) {
+                    $findings[] = new CheckFinding(CheckCategory::UnresolvedAttribute, CheckSeverity::Warning, sprintf(
+                        '#[EtruscanSpec] on %s (line %d) resolves to [%s], which does not exist, so it links nothing. Write #[\\EtruscanSpec] or import the attribute.',
+                        $scannedClass->fqcn,
+                        $evidence->line,
+                        $evidence->target,
+                    ));
+                }
             }
+        }
 
-            $bound = array_filter($entry->about, static fn (string $reference): bool => $resolver->resolve($reference) !== null);
+        return $findings;
+    }
 
-            if ($bound === [] && ! isset($declared[$entry->id])) {
+    /**
+     * A spec is covered when code is linked to it and a test is tagged with
+     * its id. Gaps are warnings: they say where to look, not that the code
+     * is wrong.
+     *
+     * @param  array<string, KnowledgeEntry>  $entries
+     * @return list<CheckFinding>
+     */
+    private function specCoverage(array $entries, ItemResolver $resolver): array
+    {
+        $specs = array_filter($entries, static fn (KnowledgeEntry $entry): bool => $entry->type === KnowledgeType::Spec && $entry->status === 'active');
+        $testGroups = $specs === [] ? [] : ($this->specTestIndex)();
+        $findings = [];
+
+        foreach ($specs as $entry) {
+            if (! array_any($resolver->links($entry), static fn (string $reference): bool => $resolver->resolve($reference) !== null)) {
                 $findings[] = new CheckFinding(CheckCategory::Knowledge, CheckSeverity::Warning, sprintf(
-                    'Spec [%s] is not bound to any code: list the classes in its about, or mark them #[\\EtruscanSpec(\'%s\')].',
+                    'Spec [%s] is not linked to any code: list the classes in its about, or mark them #[\\EtruscanSpec(\'%s\')].',
                     $entry->id,
                     $entry->id,
                 ));
@@ -132,16 +163,6 @@ final readonly class KnowledgeChecker
                     $entry->id,
                     $entry->id,
                     $entry->id,
-                ));
-            }
-        }
-
-        foreach ($declared as $specId => $fqcns) {
-            if (($entries[$specId] ?? null)?->type !== KnowledgeType::Spec) {
-                $findings[] = new CheckFinding(CheckCategory::Knowledge, CheckSeverity::Warning, sprintf(
-                    '%s declares #[\\EtruscanSpec(\'%s\')], but no spec with that id is in the knowledge folder.',
-                    implode(', ', array_unique($fqcns)),
-                    $specId,
                 ));
             }
         }

@@ -1,6 +1,6 @@
 {
   "name": "etruscan",
-  "description": "Read a Laravel codebase through its Etruscan map: a committed markdown vault of one note per meaningful class, with human-written intent and dependency edges derived from real code.",
+  "description": "Technical documentation for Laravel, kept in git and linked to the code it describes, so it says when it is outdated.",
   "version": "1.7.0",
   "author": {
     "name": "Well Digit",
@@ -9,5 +9,5 @@
   "homepage": "https://etruscan.dev",
   "repository": "https://github.com/welldigit/etruscan",
   "license": "MIT",
-  "keywords": ["laravel", "php", "codebase-map", "documentation", "navigation"]
+  "keywords": ["laravel", "php", "documentation", "docs-as-code"]
 }

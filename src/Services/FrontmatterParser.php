@@ -15,9 +15,6 @@ namespace WellDigit\Etruscan\Services;
  *
  * @phpstan-type FrontmatterValue string|list<string>|array<string, string|list<string>>
  */
-#[\EtruscanNode('frontmatter-parser')]
-#[\EtruscanLayer('service')]
-#[\EtruscanContext('knowledge')]
 final readonly class FrontmatterParser
 {
     /**

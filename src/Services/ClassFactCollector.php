@@ -12,9 +12,6 @@ use PhpParser\NodeVisitor\ParentConnectingVisitor;
 /**
  * @phpstan-import-type ClassFact from ClassFactVisitor
  */
-#[\EtruscanNode('class-fact-collector')]
-#[\EtruscanLayer('service')]
-#[\EtruscanContext('scan')]
 final readonly class ClassFactCollector
 {
     /**

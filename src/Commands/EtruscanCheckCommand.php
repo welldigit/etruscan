@@ -10,57 +10,33 @@ use Illuminate\Console\Command;
 use WellDigit\Etruscan\Enums\CheckCategory;
 use WellDigit\Etruscan\Enums\CheckSeverity;
 use WellDigit\Etruscan\Payloads\CheckFinding;
-use WellDigit\Etruscan\Services\BrokenLinkChecker;
 use WellDigit\Etruscan\Services\CodebaseScanner;
-use WellDigit\Etruscan\Services\DigestStalenessChecker;
-use WellDigit\Etruscan\Services\DuplicateAliasChecker;
 use WellDigit\Etruscan\Services\KnowledgeChecker;
 use WellDigit\Etruscan\Services\KnowledgeReviewQueue;
-use WellDigit\Etruscan\Services\NodeGraphBuilder;
+use WellDigit\Etruscan\Services\LeftoverMapChecker;
 use WellDigit\Etruscan\Services\RuleBaseline;
 use WellDigit\Etruscan\Services\RuleChecker;
-use WellDigit\Etruscan\Services\StructuralMapChecker;
-use WellDigit\Etruscan\Services\UnresolvedAttributeChecker;
-use WellDigit\Etruscan\Services\VocabularyChecker;
 use WellDigit\Etruscan\Utilities\EtruscanConfig;
 use WellDigit\Etruscan\Utilities\KnowledgeLocation;
 
 /**
- * Audits the map for the mistakes annotations invite: duplicate aliases,
- * off-vocabulary axis values, dangling wikilinks, and an exported index that
- * has fallen behind the notes it indexes; then the knowledge bound to the
- * code, and the rules it declares.
+ * Audits the pages against the code they are linked to, and the code against
+ * the rules the pages declare. Made for CI: errors fail the run, warnings
+ * only with --strict.
  */
-#[Description('Check source-to-map drift, scan diagnostics, vocabulary, links and exported content')]
-#[Signature('etruscan:check {--strict : Fail on warnings too, not just errors} {--fresh : Require generated structure to match current source, including a missing vault} {--baseline : Accept every current rule violation into the baseline, so only new ones fail}')]
-#[\EtruscanNode('etruscan-check')]
-#[\EtruscanLayer('command')]
-#[\EtruscanContext('check')]
-#[\EtruscanContext('cli')]
+#[Description('Check that the documentation still matches the code it is linked to, and that the code follows its rules')]
+#[Signature('etruscan:check {--strict : Fail on warnings too, not just errors} {--baseline : Accept every current rule violation into the baseline, so only new ones fail}')]
 final class EtruscanCheckCommand extends Command
 {
     public function handle(
         CodebaseScanner $codebaseScanner,
-        NodeGraphBuilder $nodeGraphBuilder,
-        DuplicateAliasChecker $duplicateAliasChecker,
-        VocabularyChecker $vocabularyChecker,
-        BrokenLinkChecker $brokenLinkChecker,
-        DigestStalenessChecker $digestStalenessChecker,
-        StructuralMapChecker $structuralMapChecker,
-        UnresolvedAttributeChecker $unresolvedAttributeChecker,
         KnowledgeChecker $knowledgeChecker,
         RuleChecker $ruleChecker,
         RuleBaseline $ruleBaseline,
+        LeftoverMapChecker $leftoverMapChecker,
         KnowledgeReviewQueue $knowledgeReviewQueue,
     ): int {
-        $scannedFolders = EtruscanConfig::scannedFolders();
-        $vaultPath = EtruscanConfig::vaultPath();
-
-        $vocabulary = EtruscanConfig::vocabulary();
-
-        $this->info('Checking the map ...');
-
-        $scannedClasses = $codebaseScanner($scannedFolders);
+        $scannedClasses = $codebaseScanner(EtruscanConfig::scannedFolders());
 
         if ($this->option('baseline')) {
             $ruleChecker($scannedClasses);
@@ -76,12 +52,8 @@ final class EtruscanCheckCommand extends Command
 
         $findings = [
             ...$ruleFindings,
-            ...$codebaseScanner->manifestFindings,
             ...$knowledgeChecker($scannedClasses),
-            ...$duplicateAliasChecker($scannedClasses),
-            ...$unresolvedAttributeChecker($scannedClasses),
-            ...$vocabularyChecker($scannedClasses, $vocabulary),
-            ...$digestStalenessChecker($vaultPath, $scannedClasses),
+            ...$leftoverMapChecker($scannedClasses),
         ];
 
         foreach ($codebaseScanner->issues as $issue) {
@@ -90,18 +62,6 @@ final class EtruscanCheckCommand extends Command
                 str_starts_with($issue, 'Unparseable file:') ? CheckSeverity::Error : CheckSeverity::Warning,
                 $issue,
             );
-        }
-
-        if ($this->hasDuplicateAlias($findings)) {
-            $this->warn('Skipping the broken-link check until the duplicate aliases above are resolved.');
-        } else {
-            $notes = $nodeGraphBuilder($scannedClasses);
-
-            $findings = [
-                ...$findings,
-                ...((is_dir($vaultPath) || $this->option('fresh')) ? $structuralMapChecker($vaultPath, $notes) : []),
-                ...$brokenLinkChecker($vaultPath, $notes),
-            ];
         }
 
         if (! EtruscanConfig::knowledgeIsConfigured() && EtruscanConfig::knowledgePath() === base_path(KnowledgeLocation::LEGACY)) {
@@ -124,18 +84,10 @@ final class EtruscanCheckCommand extends Command
     /**
      * @param  list<CheckFinding>  $findings
      */
-    private function hasDuplicateAlias(array $findings): bool
-    {
-        return array_any($findings, static fn (CheckFinding $finding): bool => $finding->category === CheckCategory::DuplicateAlias);
-    }
-
-    /**
-     * @param  list<CheckFinding>  $findings
-     */
     private function report(array $findings, bool $strict): int
     {
         if ($findings === []) {
-            $this->info('No problems found — the map is clean.');
+            $this->info('No problems found: the documentation matches the code.');
 
             return self::SUCCESS;
         }

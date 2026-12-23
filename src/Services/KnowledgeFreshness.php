@@ -8,22 +8,21 @@ use WellDigit\Etruscan\Payloads\KnowledgeEntry;
 
 /**
  * Whether the words in a knowledge entry still describe the code they are
- * about. Each `about` item carries a witness — the item's hash when a person
- * last checked the words — and a differing hash means the code moved since.
+ * about. Each linked item (see ItemResolver::links) carries a witness — the
+ * item's hash when a person last checked the words — and a differing hash
+ * means the code moved since.
  *
  * - current: every item resolves and matches its witness
- * - drifted: at least one item changed since its witness was stamped
+ * - drifted: at least one item changed since its witness was stamped, or is
+ *   gone: witnessed once, but renamed or deleted since and no longer linked
  * - unstamped: an item has no witness yet, or its witness was stamped under
- *   another hashing (strict switched on or off, or an older surface hash);
- *   etruscan:generate stamps it
+ *   another hashing (strict switched on or off, or an earlier version);
+ *   etruscan:verify --unstamped stamps it
  * - broken: an item no longer exists (often a rename)
- * - unbound: the entry names no items at all
+ * - unbound: the entry is linked to no code at all
  *
- * @phpstan-type Assessment array{status: string, broken: list<string>, drifted: list<string>, unstamped: list<string>}
+ * @phpstan-type Assessment array{status: string, broken: list<string>, drifted: list<string>, gone: list<string>, unstamped: list<string>}
  */
-#[\EtruscanNode('knowledge-freshness')]
-#[\EtruscanLayer('service')]
-#[\EtruscanContext('knowledge')]
 final readonly class KnowledgeFreshness
 {
     /**
@@ -35,7 +34,9 @@ final readonly class KnowledgeFreshness
         $drifted = [];
         $unstamped = [];
 
-        foreach ($entry->about as $reference) {
+        $links = $resolver->links($entry);
+
+        foreach ($links as $reference) {
             $hash = $resolver->hash($reference, $entry->strict);
 
             if ($hash === null) {
@@ -47,31 +48,21 @@ final readonly class KnowledgeFreshness
             }
         }
 
+        // A class linked by its attribute takes the link along when it is
+        // deleted or renamed; its witness is what still remembers it.
+        $gone = array_values(array_filter(
+            array_map(strval(...), array_keys($entry->witness)),
+            static fn (string $reference): bool => ! in_array($reference, $links, true) && $resolver->resolve($reference) === null,
+        ));
+
         $status = match (true) {
-            $entry->about === [] => 'unbound',
+            $links === [] && $gone === [] => 'unbound',
             $broken !== [] => 'broken',
-            $drifted !== [] => 'drifted',
+            $drifted !== [], $gone !== [] => 'drifted',
             $unstamped !== [] => 'unstamped',
             default => 'current',
         };
 
-        return ['status' => $status, 'broken' => $broken, 'drifted' => $drifted, 'unstamped' => $unstamped];
-    }
-
-    /**
-     * The one line every served entry ends with, so an agent knows how far
-     * to trust the words before repeating them.
-     */
-    public static function trustLine(KnowledgeEntry $entry, string $status): string
-    {
-        $advice = match (true) {
-            ! $entry->provenance->trusted() => 'drafted by an agent and not yet approved by a person: verify in source before relying on it',
-            $status === 'drifted' => 'the code it describes changed since a person last checked it: verify in source',
-            $status === 'broken' => 'it names code that no longer exists: verify in source',
-            $status === 'current' && ! $entry->strict => 'human knowledge about intent; current covers signatures and constants, not method bodies: on anything checkable the source is the authority',
-            default => 'human knowledge about intent; on anything checkable the source is the authority',
-        };
-
-        return sprintf('Trust: %s · %s · %s — %s.', $entry->id, $entry->provenance->value, $status, $advice);
+        return ['status' => $status, 'broken' => $broken, 'drifted' => $drifted, 'gone' => $gone, 'unstamped' => $unstamped];
     }
 }

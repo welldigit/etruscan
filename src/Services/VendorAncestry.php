@@ -24,9 +24,6 @@ use Throwable;
  * which Composer's autoloader locates. The file is parsed, never loaded, so
  * a vendor class with a missing optional dependency cannot break the scan.
  */
-#[\EtruscanNode('vendor-ancestry')]
-#[\EtruscanLayer('service')]
-#[\EtruscanContext('inventory')]
 final class VendorAncestry
 {
     /** How far up a vendor chain to follow; real hierarchies stop well before. */

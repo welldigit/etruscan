@@ -9,15 +9,12 @@ use WellDigit\Etruscan\Enums\KnowledgeType;
 use WellDigit\Etruscan\Services\RuleSelector;
 
 /**
- * An architecture rule kept as knowledge: items matching `from` must not
- * reference items matching `forbid`, except sources matching `unless`. A
+ * An architecture rule kept as knowledge: classes matching `from` must not
+ * reference classes matching `forbid`, except sources matching `unless`. A
  * rule an agent proposed only warns until a person approves it.
  *
  * @phpstan-import-type Selector from RuleSelector
  */
-#[\EtruscanNode('rule')]
-#[\EtruscanLayer('payload')]
-#[\EtruscanContext('knowledge')]
 final readonly class Rule
 {
     /**
@@ -47,8 +44,10 @@ final readonly class Rule
 
         $from = RuleSelector::parse($entry->frontmatter['from'] ?? null);
         $forbid = RuleSelector::parse($entry->frontmatter['forbid'] ?? null);
+        $exempts = array_key_exists('unless', $entry->frontmatter);
+        $unless = RuleSelector::parse($entry->frontmatter['unless'] ?? null);
 
-        if ($from === null || $forbid === null) {
+        if ($from === null || $forbid === null || ($exempts && $unless === null)) {
             return null;
         }
 
@@ -57,26 +56,20 @@ final readonly class Rule
             title: $entry->title,
             from: $from,
             forbid: $forbid,
-            unless: RuleSelector::parse($entry->frontmatter['unless'] ?? null),
+            unless: $unless,
             severity: ($entry->frontmatter['severity'] ?? null) === 'warning' ? CheckSeverity::Warning : CheckSeverity::Error,
             proposed: ! $entry->provenance->trusted(),
         );
     }
 
-    /**
-     * @param  array<string, list<string>>  $axes
-     */
-    public function governs(string $fqcn, string $kind, array $axes): bool
+    public function governs(string $fqcn, string $kind): bool
     {
-        return RuleSelector::matches($this->from, $fqcn, $kind, $axes)
-            && ($this->unless === null || ! RuleSelector::matches($this->unless, $fqcn, $kind, $axes));
+        return RuleSelector::matches($this->from, $fqcn, $kind)
+            && ($this->unless === null || ! RuleSelector::matches($this->unless, $fqcn, $kind));
     }
 
-    /**
-     * @param  array<string, list<string>>  $axes
-     */
-    public function forbids(string $fqcn, string $kind, array $axes): bool
+    public function forbids(string $fqcn, string $kind): bool
     {
-        return RuleSelector::matches($this->forbid, $fqcn, $kind, $axes);
+        return RuleSelector::matches($this->forbid, $fqcn, $kind);
     }
 }

@@ -1,64 +1,68 @@
 ---
 name: etruscan-knowledge
 description: >
-  How to read and write this project's Knowledge as Code: the specs, decisions,
-  findings, notes, rules and terms kept as markdown under
-  `.etruscan/knowledge/` and bound to the classes they are about. Use it when a task touches intent
-  rather than mechanics: what a feature must do, why code is shaped the way it
-  is, what a business term means, or when you learn something the next session
-  should know. Also use it when the map tools return a knowledge entry or a
-  trust line and you need to decide how far to rely on it.
+  How to read and write this project's technical documentation: pages, specs,
+  decisions, findings, notes, rules and terms kept as markdown under
+  `.etruscan/knowledge/` and linked to the code they describe. Use it when a
+  task touches intent rather than mechanics (what a feature must do, why code
+  is shaped the way it is, what a business term means), when a class carries
+  `#[\EtruscanSpec]`, when `etruscan:check` reports an outdated page, or when
+  you learn something the next person should know.
 ---
 
-# Etruscan knowledge — intent, kept next to the code
+# Etruscan: documentation that knows when it is outdated
 
-The code says what the system does. The knowledge folder says what it must
-do and why: `.etruscan/knowledge/` by default, `knowledge/` at the app root
-in a project that has not moved it, or wherever `knowledge_path` points. Each entry is a markdown file with frontmatter: `id`, `type` (spec,
-decision, finding, note, rule, term), `title`, `status`, `provenance` and
-`about`, the classes it describes (or config keys, as
-`config:billing.refunds.window`). A value that lives in `config/` is
-witnessed through its `config:` key, so changing it drifts the entry.
+Each file in the knowledge folder (`.etruscan/knowledge/` by default, or
+wherever `knowledge_path` points) is markdown with a small frontmatter: `id`,
+`type`, `title`, `status`, `provenance` and `about`, the code it describes.
+
+| Type | Answers |
+| ---- | ------- |
+| `page` | How does this part of the system work? |
+| `spec` | What must it do? |
+| `decision` | Why is it shaped this way? |
+| `finding` | What trap did someone hit? |
+| `note` | What is worth knowing about one class? |
+| `rule` | Which references are forbidden? |
+| `term` | What does this business word mean? |
+
+What a single class is for belongs in the comment above that class, not here.
 
 ## Reading
 
-- `search-map` lists matching entries under **Knowledge**; `lookup-node`
-  takes an entry id and returns it in full. Node and inventory cards list
-  the entries about that class.
-- Every entry ends with a trust line: `Trust: id · provenance · freshness`.
-  - `human` or `human-approved` and `current`: a person stands behind the
-    words and the code has not changed since. Rely on it for intent.
-  - `drifted`: the code changed after a person last checked the words.
-    Read the source before repeating the claim.
-  - `broken`: it names a class that no longer exists.
-  - `agent-proposed`: an agent wrote it and no person has approved it yet.
-    Treat it as a lead, not a fact.
+- `#[\EtruscanSpec('refund-cap')]` on a class or method names an entry about
+  it. Otherwise search the folder for the class name.
+- `provenance: agent-proposed` means no person has approved the words: treat
+  them as a lead, not a fact. `human` and `human-approved` have a person
+  behind them.
+- `php artisan etruscan:review` lists the entries whose code changed since a
+  person last checked them. Read the source before repeating one of those.
 - On anything checkable (validation, authorization, limits), the source is
-  the authority. Knowledge tells you what to look for, not what is true.
-- A spec lists what implements it and which tests are tagged with its id.
+  the authority.
 
 ## Writing
 
-- When you learn something the code does not say — a trap, a constraint
-  with no visible cause, the real reason behind odd code — call
-  `record-finding` with a one-line title, a short body and the classes it
-  is about. It is saved as agent-proposed for a person to review.
-- Record only what a future reader can act on. Never record secrets,
-  credentials or personal data. Do not restate what the code already says.
-- Do not edit `witness` or `provenance` lines yourself, and do not run
-  `etruscan:approve`, `etruscan:verify` or `etruscan:reject` on your own
-  judgement: they are a person's statement. People run them, often from
-  `php artisan etruscan:review --walk`.
-- When a person asks you to help review knowledge, run
-  `php artisan etruscan:review --diff` and walk them through each entry
-  beside what changed in its code; run the commands they decide on.
-- When you change code an entry is about, say so in your summary, so a
-  person can re-read the entry and verify it.
+- Start an entry with
+  `php artisan etruscan:new finding "Ledger posts refunds twice when retried" --about=Ledger --agent`,
+  then write the body of the file it creates. `--agent` marks it as yours
+  until a person approves it: always pass it.
+- `about` takes a full class name, a short one that is unique, or a config
+  key as `config:billing.refunds.window`.
+- Record what a future reader can act on and the code does not say. Never
+  record secrets, credentials or personal data.
+- When you change code an entry is about, read the entry. If your change made
+  it wrong, correct the words and say so in your summary.
+- Do not edit `witness` or `provenance` lines, and do not run
+  `etruscan:verify`, `etruscan:approve` or `etruscan:reject` on your own
+  judgement: each is a person's statement.
+- When a person asks you to help review, run
+  `php artisan etruscan:review --diff`, go through each entry beside what
+  changed in its code, and run the commands they decide on.
 
 ## Specs and tests
 
-- A class or method that implements a spec can say so:
-  `#[\EtruscanSpec('refund-cap')]`.
-- Tag the tests that prove a spec with its id: Pest `->group('refund-cap')`
-  or PHPUnit `#[Group('refund-cap')]`. `etruscan:check` warns about active
-  specs with no bound code or no tagged test.
+- Link the class or method that implements a spec: `#[\EtruscanSpec('refund-cap')]`.
+  The leading backslash matters, unless you import the attribute.
+- Tag the tests that prove it: Pest `->group('refund-cap')` or PHPUnit
+  `#[Group('refund-cap')]`. `etruscan:check` warns about an active spec with
+  no linked code or no tagged test.

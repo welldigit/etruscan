@@ -8,14 +8,10 @@ use Illuminate\Support\Facades\File;
 use WellDigit\Etruscan\Utilities\EtruscanConfig;
 
 /**
- * The rule violations a team has accepted for now, committed next to the
- * notes so a rule can be switched on in CI before the old code is fixed:
+ * The rule violations a team has accepted for now, committed next to
+ * the entries so a rule can be switched on in CI before the old code is fixed:
  * only new violations fail. Each entry is `rule-id|class:From|class:To`.
  */
-#[\EtruscanNode('rule-baseline')]
-#[\EtruscanLayer('service')]
-#[\EtruscanContext('check')]
-#[\EtruscanContext('knowledge')]
 final readonly class RuleBaseline
 {
     public const string FILE_NAME = 'rules-baseline.json';
@@ -24,7 +20,7 @@ final readonly class RuleBaseline
 
     public static function path(): string
     {
-        return EtruscanConfig::vaultPath().'/'.self::FILE_NAME;
+        return EtruscanConfig::knowledgePath().'/'.self::FILE_NAME;
     }
 
     /**

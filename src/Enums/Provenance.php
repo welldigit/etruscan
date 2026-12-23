@@ -9,9 +9,6 @@ namespace WellDigit\Etruscan\Enums;
  * person can make it trusted: an agent-proposed entry is served with a
  * warning until someone approves it.
  */
-#[\EtruscanNode('provenance')]
-#[\EtruscanLayer('enum')]
-#[\EtruscanContext('knowledge')]
 enum Provenance: string
 {
     case Human = 'human';

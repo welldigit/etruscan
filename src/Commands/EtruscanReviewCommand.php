@@ -34,10 +34,6 @@ use WellDigit\Etruscan\Utilities\TextClipper;
         {--changed= : Only entries whose file or code changed since this git ref (for a pull request: origin/main)}
         {--format=text : text, markdown, github or json}
         {--fail-on= : Fail when the queue holds these: unapproved, drifted, broken (comma-separated), or any}')]
-#[\EtruscanNode('etruscan-review')]
-#[\EtruscanLayer('command')]
-#[\EtruscanContext('knowledge')]
-#[\EtruscanContext('cli')]
 final class EtruscanReviewCommand extends Command
 {
     private const array FORMATS = ['text', 'markdown', 'github', 'json'];
@@ -226,8 +222,12 @@ final class EtruscanReviewCommand extends Command
             }
         }
 
+        foreach ($item->gone as $reference) {
+            $details[] = sprintf('%s is gone: renamed, moved or deleted since the last check', $reference);
+        }
+
         foreach ($item->broken as $reference) {
-            $details[] = sprintf('%s names nothing in the inventory or the config files', $reference);
+            $details[] = sprintf('%s names no scanned class and no config key', $reference);
         }
 
         foreach ($item->unstamped as $reference) {
@@ -277,6 +277,10 @@ final class EtruscanReviewCommand extends Command
                     $reference,
                     $change === null ? 'moved' : sprintf('+%d −%d%s', $change['added'], $change['removed'], $change['since'] === null ? '' : ' since '.$change['since']),
                 );
+            }
+
+            foreach ($item->gone as $reference) {
+                $why[] = sprintf('`%s` is gone', $reference);
             }
 
             $lines[] = sprintf(
@@ -343,6 +347,7 @@ final class EtruscanReviewCommand extends Command
                 ],
                 $changes[$item->entry->id] ?? [],
             ),
+            'gone' => $item->gone,
             'broken' => $item->broken,
             'unstamped' => $item->unstamped,
             'next' => $item->suggestion(),

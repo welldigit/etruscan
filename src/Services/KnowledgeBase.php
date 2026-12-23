@@ -9,6 +9,7 @@ use WellDigit\Etruscan\Enums\KnowledgeType;
 use WellDigit\Etruscan\Enums\Provenance;
 use WellDigit\Etruscan\Payloads\KnowledgeEntry;
 use WellDigit\Etruscan\Utilities\EtruscanConfig;
+use WellDigit\Etruscan\Utilities\LegacyMap;
 
 /**
  * Reads the knowledge folder: every markdown file with an `id` and a known
@@ -16,9 +17,6 @@ use WellDigit\Etruscan\Utilities\EtruscanConfig;
  * README, a draft without frontmatter — are reported as problems only when
  * they look like they meant to be one.
  */
-#[\EtruscanNode('knowledge-base')]
-#[\EtruscanLayer('service')]
-#[\EtruscanContext('knowledge')]
 final class KnowledgeBase
 {
     /** @var list<string> Problems from the most recent read: bad types, duplicate ids, missing fields. */
@@ -78,9 +76,9 @@ final class KnowledgeBase
             return null;
         }
 
-        // A generated note: a map grouped by an axis with a value `knowledge`
-        // writes its notes to the same folder, and a custom axis may be `type`.
-        if (array_key_exists(EtruscanConfig::markerKey(), $frontmatter)) {
+        // A generated note of a 1.x map that has not been upgraded yet: they
+        // could land in this folder too.
+        if (array_key_exists(LegacyMap::markerKey(), $frontmatter)) {
             return null;
         }
 

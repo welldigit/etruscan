@@ -14,9 +14,6 @@ use WellDigit\Etruscan\Utilities\SourcePathRelativizer;
  * the @group annotation. A text scan, not a test run: it says a test is
  * tagged with the spec, not that it passes.
  */
-#[\EtruscanNode('spec-test-index')]
-#[\EtruscanLayer('service')]
-#[\EtruscanContext('knowledge')]
 final readonly class SpecTestIndex
 {
     private const string GROUP_CALL = '/->group\(([^)]*)\)/';

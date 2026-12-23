@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace WellDigit\Etruscan\Utilities;
 
-#[\EtruscanNode('scanned-folder-resolver')]
-#[\EtruscanLayer('utility')]
-#[\EtruscanContext('scan')]
 final class ScannedFolderResolver
 {
     /**

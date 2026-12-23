@@ -15,7 +15,6 @@ use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitorAbstract;
 use PhpParser\ParserFactory;
 use PhpParser\PrettyPrinter\Standard;
-use WellDigit\Etruscan\Utilities\SourcePathRelativizer;
 
 /**
  * Config as something knowledge can be about. A reference such as
@@ -28,15 +27,12 @@ use WellDigit\Etruscan\Utilities\SourcePathRelativizer;
  *
  * @phpstan-import-type ResolvedItem from ItemResolver
  */
-#[\EtruscanNode('config-item-reader')]
-#[\EtruscanLayer('service')]
-#[\EtruscanContext('knowledge')]
 final class ConfigItemReader
 {
     public const string PREFIX = 'config:';
 
     /**
-     * @return ResolvedItem|null The config key as an inventory item, or null when the file or key does not exist.
+     * @return ResolvedItem|null The config key as something an entry can be linked to, or null when the file or key does not exist.
      */
     public static function item(string $reference): ?array
     {
@@ -66,14 +62,10 @@ final class ConfigItemReader
         return [
             'id' => $id,
             'fqcn' => $id,
-            'alias' => null,
-            'kind' => 'config',
-            'axes' => [],
-            'source' => SourcePathRelativizer::relativize($path),
+            'source' => $path,
             'surface' => $hash,
-            'legacy' => $hash,
             'body' => $hash,
-            'legacy_body' => $hash,
+            'legacy' => [],
         ];
     }
 

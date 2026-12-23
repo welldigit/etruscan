@@ -17,16 +17,13 @@ use WellDigit\Etruscan\Payloads\ScannedClass;
  * Broken entries come first, then drifted, then unapproved: the first two
  * mean words may already be wrong, the last only that nobody vouched yet.
  */
-#[\EtruscanNode('knowledge-review-queue')]
-#[\EtruscanLayer('service')]
-#[\EtruscanContext('knowledge')]
 final readonly class KnowledgeReviewQueue
 {
     public function __construct(private KnowledgeBase $knowledgeBase) {}
 
     /**
      * @param  list<ScannedClass>  $scannedClasses
-     * @param  list<string>|null  $changedPaths  When given, only entries whose own file or whose code is in this list.
+     * @param  list<string>|null  $changedPaths  When given, only entries whose own file or whose code is in this list, or whose code is gone.
      * @return list<ReviewItem>
      */
     public function __invoke(array $scannedClasses, ?array $changedPaths = null): array
@@ -39,7 +36,7 @@ final readonly class KnowledgeReviewQueue
             $assessment = KnowledgeFreshness::assess($entry, $resolver);
             $reasons = array_values(array_filter([
                 ! $entry->provenance->trusted() ? ReviewItem::UNAPPROVED : null,
-                $assessment['drifted'] !== [] ? ReviewItem::DRIFTED : null,
+                $assessment['drifted'] !== [] || $assessment['gone'] !== [] ? ReviewItem::DRIFTED : null,
                 $assessment['broken'] !== [] ? ReviewItem::BROKEN : null,
                 $assessment['unstamped'] !== [] ? ReviewItem::UNSTAMPED : null,
             ]));
@@ -49,9 +46,11 @@ final readonly class KnowledgeReviewQueue
             }
 
             if ($changed !== null) {
-                $touched = isset($changed[$this->real($entry->path)]);
+                // Code that is gone has no path left to compare, so it is
+                // always shown: this may be the change that removed it.
+                $touched = isset($changed[$this->real($entry->path)]) || $assessment['broken'] !== [] || $assessment['gone'] !== [];
 
-                foreach ($entry->about as $reference) {
+                foreach ($resolver->links($entry) as $reference) {
                     $source = $this->source($resolver, $reference);
                     $touched = $touched || ($source !== null && isset($changed[$this->real($source)]));
                 }
@@ -72,6 +71,7 @@ final readonly class KnowledgeReviewQueue
                 reasons: $reasons,
                 status: $assessment['status'],
                 drifted: $drifted,
+                gone: $assessment['gone'],
                 broken: $assessment['broken'],
                 unstamped: $assessment['unstamped'],
             );
@@ -94,13 +94,7 @@ final readonly class KnowledgeReviewQueue
 
     private function source(ItemResolver $resolver, string $reference): ?string
     {
-        $source = $resolver->resolve($reference)['source'] ?? null;
-
-        if (! is_string($source) || $source === '') {
-            return null;
-        }
-
-        return str_starts_with($source, '/') || preg_match('/^[A-Za-z]:[\\\\\/]/', $source) === 1 ? $source : base_path($source);
+        return $resolver->resolve($reference)['source'] ?? null;
     }
 
     private function real(string $path): string
